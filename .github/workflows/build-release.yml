@@ -102,7 +102,7 @@ jobs:
           "$SIGNER" verify --print-certs "${{ env.APK_PATH }}"
 
       - name: Upload APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ env.FILENAME }}
           path: ${{ env.APK_PATH }}
@@ -132,7 +132,7 @@ jobs:
           include-compare-link    : true
 
       - name: Upload Changelog
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Changelog
           path: ${{ steps.changelog.outputs.changelog }}
