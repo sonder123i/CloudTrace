@@ -257,7 +257,8 @@ class RunCruiseEngine(
         baseAltitudeM = route.baseAltitudeMeters
         isClosedLoopTrack = route.isClosedLoop
         pingPongForward = true
-        val oriented = if (route.isClockwise != reverseDirection) dense else dense.reversed()
+        // 编辑器已按所选方向保存轨迹，只有本次临时反向才需要倒序。
+        val oriented = if (reverseDirection) dense.reversed() else dense
         points = TrackMathUtils.smooth3(oriented)
         cumulative = TrackMathUtils.cumulativeDistances(points)
         lapLength = cumulative.last()

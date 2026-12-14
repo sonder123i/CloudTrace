@@ -198,8 +198,9 @@ class RunCruiseEngineTest {
     }
 
     @Test
-    fun reversal_changesInitialHeading() = runBlocking {
-        fun firstRunningBearing(clockwise: Boolean): Float {
+    fun savedOrderAndTemporaryReversalControlHeading() = runBlocking {
+        val track = TrackTemplates.transform(TrackTemplates.template("400").localPoints, center.lat, center.lng, 1.0, 0.0)
+        fun firstRunningBearing(clockwise: Boolean, reverse: Boolean = false): Float {
             val clock = FakeClock()
             val injector = RecordingInjector()
             val engine = RunCruiseEngine(
@@ -212,19 +213,24 @@ class RunCruiseEngineTest {
                 randomStartSlice = false
             )
             runBlocking {
-                engine.startWithPoints(route(clockwise), densePoints(), 0.02f, 340, 0, enableLaneDrift = false, enableCooldownWalk = false)
+                val saved = if (clockwise) track else track.reversed()
+                engine.startWithPoints(route(clockwise), saved, 0.02f, 340, 0,
+                    enableLaneDrift = false, enableCooldownWalk = false, reverseDirection = reverse)
                 withTimeout(10_000) {
                     while (engine.state.value.phase != RunPhase.RUNNING) delay(5)
                     delay(200)
                 }
                 engine.release()
             }
-            val post = injector.frames.drop(injector.frames.size / 2)
-            return post.lastOrNull()?.bearing ?: 0f
+            return injector.frames.last().bearing
         }
 
         val cw = firstRunningBearing(true)
         val ccw = firstRunningBearing(false)
+        assertTrue(cw in 45f..135f)
+        assertTrue(ccw in 225f..315f)
+        assertTrue(firstRunningBearing(true, reverse = true) in 225f..315f)
+        assertTrue(firstRunningBearing(false, reverse = true) in 45f..135f)
         val delta = TrackMathUtils.headingDelta(cw.toDouble(), ccw.toDouble())
         assertTrue("顺时针=$cw 逆时针=$ccw 差值=$delta", delta > 60.0)
     }

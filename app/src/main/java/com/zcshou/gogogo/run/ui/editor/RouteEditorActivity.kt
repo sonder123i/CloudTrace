@@ -2381,7 +2381,7 @@ class RouteEditorActivity : AppCompatActivity() {
         mode = EditMode.GPX
         densePoints = prep.points
         isClosed = prep.closed
-        isClockwise = true
+        isClockwise = !isClosed || RouteSources.isClockwise(densePoints)
         lapMeters = prep.lapMeters
         buildMode = "GPX_IMPORT"
         sourceHint = prep.parsed.trackName ?: "GPX 路线"

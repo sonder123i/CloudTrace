@@ -1,10 +1,22 @@
 package com.zcshou.gogogo.run.ui.editor
 
+import com.zcshou.gogogo.run.engine.TrackTemplates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RouteSourcesTest {
+
+    @Test
+    fun simpleLoopPresetsStartClockwise() {
+        for (id in TrackTemplates.ids.filterNot { it == "eight" }) {
+            val points = TrackTemplates.transform(
+                TrackTemplates.template(id).localPoints, 36.0, 117.0, 1.0, 30.0
+            )
+            assertTrue(id, RouteSources.isClockwise(points))
+            assertTrue(id, !RouteSources.isClockwise(points.reversed()))
+        }
+    }
 
     private val sampleGpx = """
         <?xml version="1.0" encoding="UTF-8"?>

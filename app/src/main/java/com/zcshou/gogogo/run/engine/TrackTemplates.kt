@@ -30,7 +30,7 @@ object TrackTemplates {
             "400" -> oval(84.39, 36.5)
             "300" -> oval(68.0, 26.1)
             "200" -> oval(42.0, 18.5)
-            "rect500" -> roundedRect(150.0, 80.0, 15.0)
+            "rect500" -> roundedRect(150.0, 80.0, 15.0).reversed()
             else -> figureEight(100.0)
         }
         raw
