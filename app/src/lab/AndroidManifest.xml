@@ -1,0 +1,26 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:icon="@mipmap/ic_lab"
+        android:roundIcon="@mipmap/ic_lab"
+        tools:replace="android:icon,android:roundIcon">
+
+        <!-- 云迹 Lab 同时是 LSPosed/Xposed 模块（仅 Lab 包带这几项） -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="云迹 Lab · 定位信号修复（LSPosed）" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="93" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/lab_xposed_scope" />
+
+        <activity
+            android:name="com.zcshou.gogogo.lab.LabOnboardingActivity"
+            android:exported="false" />
+    </application>
+</manifest>

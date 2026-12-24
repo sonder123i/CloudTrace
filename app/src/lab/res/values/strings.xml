@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">云迹 Lab</string>
+    <string name="location_diagnostics">GPS 恢复与检测</string>
+    <string name="location_diagnostics_sub">重新获取定位，检查精度、卫星与更新间隔</string>
+    <string name="location_diagnostics_hint">以下为系统缓存和最近一次模拟的记录。未收到卫星回调并不表示卫星数为零。</string>
+    <string name="location_diagnostics_export">另存基础诊断（不含实测）</string>
+    <item name="labGpsStart" type="id"/>
+    <item name="labGpsResult" type="id"/>
+    <item name="labGpsShare" type="id"/>
+    <string name="settings_footer">云迹 Lab v%1$s · 构建信息</string>
+    <string name="settings_subtitle">实验版 · 独立数据与更新渠道</string>
+    <string name="settings_about">关于云迹 Lab</string>
+    <string name="setup_app_hint_1">照着顶部提示做，点「继续」展开对应步骤。设置完按返回键回到云迹 Lab即可。</string>
+    <string name="setup_app_hint_2">开发者选项最底部 → 选「云迹 Lab」</string>
+    <string name="setup_app_hint_3">点「选择模拟位置信息应用」，在列表里选「云迹 Lab」。这一项在开发者选项页的最底部，往下多滑一屏。找不到入口时，回到设置首页搜索「模拟位置」。</string>
+    <string name="setup_app_hint_4">应用列表里选择云迹 Lab</string>
+    <string name="setup_app_hint_5">在列表里选「云迹 Lab」</string>
+    <string name="setup_app_hint_6">从 GitHub、浏览器或网盘安装的云迹 Lab，会被 Android 当作「未知来源」应用，悬浮窗等敏感权限会被直接冻结。这不是安装失败，也不是云迹 Lab在索取额外权限。</string>
+    <string name="setup_app_hint_7">打开云迹 Lab的应用信息</string>
+    <string name="setup_app_hint_8">悬浮窗列表里打开云迹 Lab</string>
+    <string name="setup_app_hint_9">在悬浮窗列表里打开「云迹 Lab」</string>
+    <string name="setup_app_hint_10">配置完成后回到云迹 Lab，向导会自动重新检测。悬浮窗失败但开发者选项和模拟位置已就绪时，也可以直接开跑。</string>
+</resources>
