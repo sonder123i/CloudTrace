@@ -34,6 +34,7 @@ import androidx.dynamicanimation.animation.SpringForce
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.zcshou.gogogo.BuildConfig
 import com.zcshou.gogogo.GoApplication
 import com.zcshou.gogogo.R
 import com.zcshou.gogogo.run.data.db.RunRouteEntity
@@ -242,30 +243,9 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
         // 于是 backdropSource 一直是空，库就退化成"整窗捕获"，把导航条自己也画进背景。
         val homeContent = findViewById<android.view.View>(R.id.fragmentContainer)
         this.homeContent = homeContent
-        navMiniGlass.apply {
-            backdropSource = homeContent
-            com.zcshou.gogogo.run.ui.glass.GlassRenderGate.register(this)
-            com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.apply(
-                this,
-                bevelDp = com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.NAV_BEVEL_DP,
-                refractionDp = com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.NAV_REFRACTION_DP
-            )
-            enablePressEffect = false
-            enableShadow = false
-            enableAdaptiveTint = false
-        }
-        navGlassView.apply {
-            // 导航胶囊折射底层页面：与旧版保持同一父级/同一 source 关系
-            backdropSource = homeContent
-            com.zcshou.gogogo.run.ui.glass.GlassRenderGate.register(this)
-            // 小尺寸胶囊单独收窄折射带，避免整块都是边缘
-            com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.apply(
-                this,
-                bevelDp = com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.NAV_BEVEL_DP,
-                refractionDp = com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.NAV_REFRACTION_DP
-            )
-            // 按压/抬起由 LiquidTabBar 驱动，玻璃本身不再缩放，避免与透镜分层错位
-            enablePressEffect = false
+        for (glass in listOf(navGlassView, navMiniGlass)) {
+            glass.backdropSource = homeContent
+            com.zcshou.gogogo.run.ui.glass.GlassRenderGate.register(glass)
         }
         tabBar = LiquidTabBar(
             container = navContainerView,
@@ -354,6 +334,21 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
 
         // 遮罩最后挂：此时首页数据、Tab、底栏都已经就位，动画只负责「破壳露出」
         mountLaunchSplash(launchMode)
+        maybeOpenLabOnboarding()
+    }
+
+    /**
+     * 仅 Lab 版：首次进入首页时打开「一键乐跑」环境向导。
+     * 标准版 LAB_EDITION=false，R8 会直接裁掉这段分支。
+     */
+    private fun maybeOpenLabOnboarding() {
+        if (!BuildConfig.LAB_EDITION) return
+        val prefs = getSharedPreferences("lab_onboarding", MODE_PRIVATE)
+        if (prefs.getBoolean("done", false)) return
+        runCatching {
+            val cls = Class.forName("com.zcshou.gogogo.lab.LabOnboardingActivity")
+            startActivity(Intent(this, cls))
+        }
     }
 
     /**
@@ -1197,16 +1192,9 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
         ViewCompat.requestApplyInsets(bottomTabs)
     }
 
-    /**
-     * 底栏三格取色。未选中态是 `dr_text_unselected` 再乘 50% 透明 —— 与 capybara
-     * 的 `onSurfaceVariant.copy(alpha = 0.5f)` 同一档，透镜滑过去时才"点亮"。
-     * 选中态图标取强调色、文字取中性前景（文字比图标更沉，避免整格发亮）。
-     */
     private fun applyNavTabTints() {
-        val unselected = androidx.core.graphics.ColorUtils.setAlphaComponent(
-            getColor(R.color.dr_text_unselected), 128
-        )
-        val accent = getColor(R.color.pf_volt)
+        val unselected = getColor(R.color.dr_text_unselected)
+        val accent = getColor(R.color.dr_fiber_indigo)
         val labelSelected = getColor(R.color.pf_text_primary)
         listOf(tabRoutes, tabRoam, tabEnv, tabSettings).forEach { tab ->
             tab.tintUnselected = unselected

@@ -31,10 +31,14 @@ import com.elvishew.xlog.XLog;
 import com.zcshou.gogogo.R;
 import com.zcshou.gogogo.run.bridge.ILocationInjector;
 import com.zcshou.gogogo.run.bridge.InjectorProvider;
+import com.zcshou.gogogo.run.diagnostics.InjectionJournal;
+import com.zcshou.gogogo.run.diagnostics.InjectionJournal.Channel;
+import com.zcshou.gogogo.run.diagnostics.LocationProbe;
 import com.zcshou.gogogo.run.guard.EnvGuardManager;
 import com.zcshou.gogogo.run.ui.home.RunHomeActivity;
 
 public class ServiceGo extends Service implements ILocationInjector {
+    private final InjectionJournal journal = InjectionJournal.shared;
     // 定位相关变量
     public static final double DEFAULT_LAT = 36.667662;
     public static final double DEFAULT_LNG = 117.027707;
@@ -104,6 +108,8 @@ public class ServiceGo extends Service implements ILocationInjector {
 
         mLocManager = (LocationManager) this.getSystemService(Context.LOCATION_SERVICE);
 
+        journal.start();
+        LocationProbe.startSession(this);
         ensureProviders();
 
         initGoLocation();
@@ -139,6 +145,8 @@ public class ServiceGo extends Service implements ILocationInjector {
 
     @Override
     public void onDestroy() {
+        LocationProbe.stopSession();
+        journal.stop();
         isStop = true;
         mInjectionReleased = true;
         mGpsProviderReady = false;
@@ -220,7 +228,9 @@ public class ServiceGo extends Service implements ILocationInjector {
         mGpsProviderReady = false;
         try {
             mLocManager.removeTestProvider(LocationManager.GPS_PROVIDER);
+            journal.removed(Channel.GPS, true);
         } catch (Exception ignored) {
+            journal.removed(Channel.GPS, false);
             // provider 未处于 test 模式（绝大多数情况：本身就没有残留）
         }
     }
@@ -241,7 +251,9 @@ public class ServiceGo extends Service implements ILocationInjector {
                 mLocManager.setTestProviderEnabled(LocationManager.GPS_PROVIDER, true);
             }
             mGpsProviderReady = true;
+            journal.registered(Channel.GPS);
         } catch (Exception e) {
+            journal.failure(Channel.GPS, true, e);
             mGpsProviderReady = false;
             XLog.e("SERVICEGO: ERROR - addTestProviderGPS");
         }
@@ -265,13 +277,16 @@ public class ServiceGo extends Service implements ILocationInjector {
             fillGnssExtras(loc);
 
             mLocManager.setTestProviderLocation(LocationManager.GPS_PROVIDER, loc);
+            journal.written(Channel.GPS);
         } catch (SecurityException | IllegalArgumentException e) {
+            journal.failure(Channel.GPS, false, e);
             if (recoverProviders()) {
                 XLog.i("SERVICEGO: test provider 丢失，已重建");
             } else {
                 enterSuspension();
             }
         } catch (Exception e) {
+            journal.failure(Channel.GPS, false, e);
             XLog.e("SERVICEGO: ERROR - setLocationGPS");
         }
     }
@@ -280,7 +295,9 @@ public class ServiceGo extends Service implements ILocationInjector {
         mNetworkProviderReady = false;
         try {
             mLocManager.removeTestProvider(LocationManager.NETWORK_PROVIDER);
+            journal.removed(Channel.NETWORK, true);
         } catch (Exception ignored) {
+            journal.removed(Channel.NETWORK, false);
             // 同上：非 test 模式无需处理
         }
     }
@@ -303,7 +320,9 @@ public class ServiceGo extends Service implements ILocationInjector {
                 mLocManager.setTestProviderEnabled(LocationManager.NETWORK_PROVIDER, true);
             }
             mNetworkProviderReady = true;
+            journal.registered(Channel.NETWORK);
         } catch (Exception e) {
+            journal.failure(Channel.NETWORK, true, e);
             mNetworkProviderReady = false;
             XLog.e("SERVICEGO: ERROR - addTestProviderNetwork");
         }
@@ -345,7 +364,9 @@ public class ServiceGo extends Service implements ILocationInjector {
             stale.setElapsedRealtimeNanos(Math.max(1L, SystemClock.elapsedRealtimeNanos() - 3_000_000_000L));
             stale.setExtras(null);   // 网络 fix 没有卫星/CN0，别伪造
             mLocManager.setTestProviderLocation(LocationManager.NETWORK_PROVIDER, stale);
+            journal.written(Channel.NETWORK);
         } catch (Exception e) {
+            journal.failure(Channel.NETWORK, false, e);
             XLog.e("SERVICEGO: ERROR - injectStaleNetworkFix");
         }
     }
@@ -371,6 +392,7 @@ public class ServiceGo extends Service implements ILocationInjector {
                     altitude, speedMps, bearingDegrees, accuracyMeters, verticalAccuracyMeters,
                     speedAccuracyMps, bearingAccuracyDegrees, mLastGpsFixTime, elapsedNanos);
             mLocManager.setTestProviderLocation(LocationManager.GPS_PROVIDER, gps);
+            journal.written(Channel.GPS);
             mLastGpsFixTime = gps.getTime();
 
             // 网络 provider 只给陈旧兜底（10s 一次），主力仍是 GPS；先用缓存标志+时间节流避免每拍 Binder IPC
@@ -378,6 +400,7 @@ public class ServiceGo extends Service implements ILocationInjector {
                 injectStaleNetworkFix();
             }
         } catch (SecurityException | IllegalArgumentException e) {
+            journal.failure(Channel.GPS, false, e);
             // provider 可能被系统回收：限频重建，下一拍自动恢复；
             // 重建不了（多半是模拟位置授权被撤销）则挂起，交给探测逻辑恢复
             if (recoverProviders()) {
@@ -386,6 +409,7 @@ public class ServiceGo extends Service implements ILocationInjector {
                 enterSuspension();
             }
         } catch (Exception e) {
+            journal.failure(Channel.GPS, false, e);
             XLog.e("SERVICEGO: ERROR - injectLocation");
         }
     }
@@ -465,6 +489,7 @@ public class ServiceGo extends Service implements ILocationInjector {
     private void enterSuspension() {
         if (mInjectionSuspended) return;
         mInjectionSuspended = true;
+        journal.suspended();
         mLastSuspendProbeAt = SystemClock.elapsedRealtime();
         XLog.e("SERVICEGO: 注入挂起（模拟位置不可用），已暂停注入并停止重试");
         notifyInjectionLost();
@@ -500,6 +525,8 @@ public class ServiceGo extends Service implements ILocationInjector {
 
     @Override
     public void setEngineDriven(boolean enabled) {
+        journal.start();
+        LocationProbe.startSession(this);
         mEngineDriven = enabled;
         mInjectionReleased = false;
         // 新会话重新开始：清掉上一轮遗留的挂起态，立即允许一次探测
@@ -517,6 +544,8 @@ public class ServiceGo extends Service implements ILocationInjector {
 
     @Override
     public void releaseInjection() {
+        LocationProbe.stopSession();
+        journal.stop();
         mEngineDriven = false;
         mInjectionReleased = true;
         mInjectionSuspended = false;

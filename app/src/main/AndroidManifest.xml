@@ -241,6 +241,12 @@
             android:label="支持云迹"
             android:theme="@style/Theme.PaceFlow.Light" />
 
+        <activity
+            android:name=".run.ui.home.LocationDiagnosticsActivity"
+            android:exported="false"
+            android:label="@string/location_diagnostics"
+            android:theme="@style/Theme.PaceFlow.Light" />
+
         <!-- 问题反馈与诊断：本地生成诊断信息、分享日志、预填 GitHub Issue -->
         <activity
             android:name=".run.ui.home.FeedbackActivity"

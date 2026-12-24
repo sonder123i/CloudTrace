@@ -96,12 +96,14 @@
 3. 构建：
 
    ```bash
-   ./gradlew :app:assembleDebug      # 调试包
-   ./gradlew :app:testDebugUnitTest  # 单元测试
-   ./gradlew :app:assembleRelease    # 发布包（R8 + 资源压缩）
+   ./gradlew :app:assembleStandardDebug
+   ./gradlew :app:testStandardDebugUnitTest :app:testLabDebugUnitTest
+   ./gradlew :app:assembleStandardRelease :app:assembleLabRelease
    ```
 
 仓库不包含任何密钥或签名文件；第三方组件的许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+标准版保留原包名与更新渠道。实验版「云迹 Lab」可单独安装，有独立数据、桌面入口和签名更新清单。两个版本共用当前定位引擎。构建参数、地图授权、发布标签与兼容性验证见[双版本构建与发布](docs/editions.md)。
 
 ### 2.4 运行条件
 

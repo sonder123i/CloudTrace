@@ -1,8 +1,8 @@
 # 云迹（CloudTrace）应用内更新
 
-更新链路与参考项目保持一致的安全模型：
+下文以标准版为例。Lab 使用独立的 lab-vX.Y.Z 标签、lab.json 清单和 GOGOGO_LAB_UPDATE_ 配置，详见[双版本发布说明](../editions.md)。
 
-1. 双源签名清单（GitHub Pages 主 + Gitee raw 备）；
+1. 双源签名清单（Gitee raw 主 + GitHub Pages 备）；
 2. ECDSA P-256 / SHA-256 验签，公钥钉在 `app/src/main/assets/app-update-keys.json`；
 3. 多镜像下载、Range 断点续传；
 4. 下载完成校验 size / SHA-256 / 包名 / versionCode / versionName / APK 签名证书；
@@ -45,7 +45,7 @@ app/src/main/assets/app-update-keys.json
 https://<owner>.github.io/CloudTrace/update/stable.json
 ```
 
-Gitee 备用源直接读 main 分支：
+Gitee 主源直接读 master 分支：
 
 ```
 https://gitee.com/<owner>/cloud-traces/raw/master/docs/update/stable.json
@@ -63,7 +63,7 @@ GOGOGO_UPDATE_ALLOWED_HOSTS=<你的域名>,gitee.com,foruda.gitee.com,github.com
 
 > ⚠️ **以 tag 触发的 CI 产物为准。** 推 `v*` tag 会触发 `.github/workflows/build-release.yml`：
 > 它用**自己的构建**发布 Release 并覆盖同名资产（`softprops/action-gh-release`）。
-> CI 构建不是逐字节可复现的，所以本地 `assembleRelease` 出来的 APK 与线上文件
+> CI 构建不是逐字节可复现的，所以本地 `assembleStandardRelease` 出来的 APK 与线上文件
 > **通常不是同一份**。签名清单必须用**线上实际发布的那个文件**生成，
 > 否则客户端会在下载前拦下「下载文件长度与清单不一致」，用户完全无法更新
 > （1.14.4 和 1.14.5 首次发布都踩过这个坑）。
@@ -72,10 +72,10 @@ GOGOGO_UPDATE_ALLOWED_HOSTS=<你的域名>,gitee.com,foruda.gitee.com,github.com
 2. 本地构建一次，用于自检（**不要**用它生成签名清单）：
 
    ```bash
-   ./gradlew :app:assembleRelease
+   ./gradlew :app:assembleStandardRelease
    ```
 
-   产物：`app/build/outputs/apk/release/CloudTrace_<version>_arm64-v8a_release.apk`
+   产物：`app/build/outputs/apk/standard/release/CloudTrace_<version>_arm64-v8a_release.apk`
 
 3. 推 tag，等 `Build Release` 跑完，然后**把这个 CI 上传的文件下载下来**作为基准：
 
@@ -93,7 +93,7 @@ GOGOGO_UPDATE_ALLOWED_HOSTS=<你的域名>,gitee.com,foruda.gitee.com,github.com
 
    ```bash
    python scripts/make_update_manifest.py \
-     --apk app/build/outputs/apk/release/CloudTrace_1.13.0_arm64-v8a_release.apk \
+     --apk app/build/outputs/apk/standard/release/CloudTrace_1.13.0_arm64-v8a_release.apk \
      --mirror gh="GitHub Release"="https://github.com/<owner>/CloudTrace/releases/download/v1.13.0/CloudTrace_1.13.0_arm64-v8a_release.apk" \
      --mirror gitee="Gitee 附件"="https://gitee.com/<owner>/cloud-traces/releases/download/v1.13.0/CloudTrace_1.13.0_arm64-v8a_release.apk" \
      --notes-file release-notes/v1.13.0.md \

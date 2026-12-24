@@ -9,6 +9,8 @@ import java.util.Collections
 import java.util.WeakHashMap
 import kotlin.math.max
 
+enum class GlassSurface { TOOLBAR, CONSOLE, BUTTON }
+
 /**
  * V6.4 光学玻璃刷新闸门（单节拍共享采样 + 质量分级）。
  *
@@ -109,6 +111,12 @@ object GlassRenderGate {
     fun registerMapPanel(view: LiquidGlassView) {
         register(view)
         synchronized(mapViews) { mapViews.add(view) }
+    }
+
+    // 兼容新版地图页面的注册接口，沿用现有刷新路径，不额外持有地图。
+    @Suppress("UNUSED_PARAMETER")
+    fun registerMapPanel(view: LiquidGlassView, map: android.view.View, surface: GlassSurface) {
+        registerMapPanel(view)
     }
 
     fun unregister(view: LiquidGlassView) {

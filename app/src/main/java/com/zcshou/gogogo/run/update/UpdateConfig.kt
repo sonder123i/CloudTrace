@@ -9,7 +9,7 @@ import com.zcshou.gogogo.BuildConfig
  */
 object UpdateConfig {
 
-    const val CHANNEL = "stable"
+    const val CHANNEL = BuildConfig.UPDATE_CHANNEL
     const val KEY_ID = "gogogo-update-2026-11"
 
     /** 当前构建是否配置了可用更新源。 */

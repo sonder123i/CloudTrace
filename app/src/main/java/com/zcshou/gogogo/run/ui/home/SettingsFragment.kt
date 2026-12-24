@@ -334,6 +334,10 @@ class SettingsFragment : Fragment() {
     }
 
     private fun setupAdvanced(root: View) {
+        bindRow(root, R.id.rowLocationDiagnostics, R.string.location_diagnostics,
+            R.string.location_diagnostics_sub) {
+            startActivity(Intent(requireContext(), LocationDiagnosticsActivity::class.java))
+        }
         bindRow(root, R.id.rowWifiScan, R.string.settings_wifi_scan) {
             GlassFeedback.toast(
                 requireContext(),

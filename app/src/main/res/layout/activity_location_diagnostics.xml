@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/locationDiagnosticsRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pf_canvas"
+    android:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:paddingHorizontal="10dp">
+
+        <ImageButton
+            android:id="@+id/locationDiagnosticsBack"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="返回"
+            android:padding="12dp"
+            android:src="@drawable/ic_arrow_left_line"
+            app:tint="@color/pf_text_primary" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/location_diagnostics"
+            android:textColor="@color/pf_text_primary"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="20dp"
+            android:paddingBottom="16dp">
+
+            <TextView
+                android:id="@+id/locationSummary"
+                style="@style/LocationDiagnosticCard"
+                android:background="@drawable/bg_guide_hero"
+                android:textColor="@color/pf_on_primary" />
+
+            <TextView
+                style="@style/LocationDiagnosticHint"
+                android:text="@string/location_diagnostics_hint" />
+
+            <TextView
+                android:id="@+id/locationSky"
+                style="@style/LocationDiagnosticCard" />
+            <TextView
+                android:id="@+id/locationStages"
+                style="@style/LocationDiagnosticCard" />
+            <TextView
+                android:id="@+id/locationSystem"
+                style="@style/LocationDiagnosticCard" />
+            <TextView
+                android:id="@+id/locationGps"
+                style="@style/LocationDiagnosticCard" />
+            <TextView
+                android:id="@+id/locationNetwork"
+                style="@style/LocationDiagnosticCard" />
+            <TextView
+                android:id="@+id/locationFused"
+                style="@style/LocationDiagnosticCard" />
+            <TextView
+                android:id="@+id/locationDistances"
+                style="@style/LocationDiagnosticCard" />
+            <TextView
+                android:id="@+id/locationTrends"
+                style="@style/LocationDiagnosticCard" />
+
+            <TextView
+                style="@style/LocationDiagnosticHint"
+                android:layout_marginTop="18dp"
+                android:text="@string/location_diagnostics_events"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/locationEvents"
+                style="@style/LocationDiagnosticCard" />
+
+            <TextView
+                android:id="@+id/locationEnvironment"
+                style="@style/LocationDiagnosticHint" />
+
+            <TextView
+                style="@style/LocationDiagnosticHint"
+                android:text="@string/location_diagnostics_privacy" />
+        </LinearLayout>
+    </ScrollView>
+
+    <TextView
+        android:id="@+id/locationExport"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="20dp"
+        android:layout_marginVertical="10dp"
+        android:background="@drawable/bg_guide_hero"
+        android:enabled="false"
+        android:gravity="center"
+        android:minHeight="48dp"
+        android:text="@string/location_diagnostics_export"
+        android:textColor="@color/pf_on_primary"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+</LinearLayout>

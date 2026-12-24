@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LocationDiagnosticHint">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:textColor">@color/pf_text_secondary</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+    <style name="LocationDiagnosticCard" parent="LocationDiagnosticHint">
+        <item name="android:background">@drawable/bg_capsule</item>
+        <item name="android:padding">16dp</item>
+        <item name="android:lineSpacingExtra">5dp</item>
+        <item name="android:textColor">@color/pf_text_primary</item>
+        <item name="android:textSize">14sp</item>
+    </style>
+</resources>

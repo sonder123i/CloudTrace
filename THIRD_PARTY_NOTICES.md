@@ -37,3 +37,12 @@
 - 应用内“关于 → 开源许可与致谢”是面向用户的许可入口，本文件是其完整清单。
 
 *本文件为工程说明，不构成法律意见；正式商用前建议由法务复核。*
+
+## 云迹 Lab 相关第三方组件
+
+| 组件 | 版本 | 许可 | 说明 |
+|---|---|---|---|
+| LSPosed | 2.2.3 (7982) | GPL-3.0 | 可选：云迹 Lab 的 LSPosed 定位信号模块。构建前运行 scripts/fetch_lab_assets.ps1 从上游发布页下载（未修改）。pp/src/lab/assets/lab/lsposed.zip 不随源码提交。 |
+| Xposed API | 82 | Apache-2.0 | pp/labLibs/xposed-api-82.jar，仅编译期（compileOnly），不进入 APK。 |
+| Zygisk Next | 1.5.3 (880) | 版权保留（All rights reserved；自 v4-0.9.2 起不再是 GPL-3.0，禁止再分发） | **本仓库和发布包不随附**；请从官方 https://github.com/Dr-TSNG/ZygiskNext 自行下载安装。 |
+| KernelSU | 3.2.5 | GPL-3.0 | 外部 Root 管理器，不随本仓库分发。 |

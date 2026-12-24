@@ -89,3 +89,9 @@ go_run.db
 .drawai-motion/
 cloudtrace-promo.drawai*
 promo/
+
+# --- 云迹 Lab 开源：大体积第三方二进制与发布物料不入库 ---
+app/src/lab/assets/lab/*.zip
+docs/lab-guide/
+群文件_*/
+云迹Lab_*
