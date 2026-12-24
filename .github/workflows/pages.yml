@@ -52,8 +52,8 @@ jobs:
         run: |
           mkdir -p _site
           cp -R site/dist/. _site/
-          # 保留应用内更新清单在 /CloudTrace/update/stable.json
-          cp -R docs/update _site/update
+          mkdir -p _site/update
+          cp -R docs/update/. _site/update/
           touch _site/.nojekyll
 
       - uses: actions/upload-pages-artifact@v3

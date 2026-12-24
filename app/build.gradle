@@ -91,6 +91,32 @@ android {
         }
     }
 
+    flavorDimensions += 'edition'
+    productFlavors {
+        standard {
+            dimension 'edition'
+            buildConfigField 'String', 'UPDATE_CHANNEL', '"stable"'
+            buildConfigField 'boolean', 'LAB_EDITION', 'false'
+        }
+        lab {
+            dimension 'edition'
+            applicationIdSuffix '.lab'
+            versionCode 7
+            versionName '0.5.1'
+            buildConfigField 'String', 'UPDATE_CHANNEL', '"lab"'
+            buildConfigField 'boolean', 'LAB_EDITION', 'true'
+            buildConfigField 'String', 'UPDATE_MANIFEST_URL', buildConfigString(updateValue(
+                'GOGOGO_LAB_UPDATE_URL', 'https://gitee.com/sonder123i/cloud-traces/raw/master/docs/update/lab.json'))
+            buildConfigField 'String', 'UPDATE_BACKUP_URL', buildConfigString(updateValue(
+                'GOGOGO_LAB_UPDATE_BACKUP_URL', 'https://sonder123i.github.io/CloudTrace/update/lab.json'))
+            buildConfigField 'String', 'UPDATE_ALLOWED_HOSTS', buildConfigString(updateValue(
+                'GOGOGO_LAB_UPDATE_ALLOWED_HOSTS', updateAllowedHosts))
+            // 地图授权绑定包名，不能把标准版密钥当作实验版配置。
+            buildConfigField 'String', 'MAPS_API_KEY', buildConfigString(updateValue('LAB_MAPS_API_KEY', ''))
+            buildConfigField 'String', 'MAPS_SAFE_CODE', buildConfigString(updateValue('LAB_MAPS_SAFE_CODE', ''))
+        }
+    }
+
     buildTypes {
         release {
             // Enables code shrinking, obfuscation, and optimization for only
@@ -173,13 +199,8 @@ android {
         variant.outputs.configureEach { output ->
             def outputFile = output.outputFile
             if (outputFile != null && outputFile.name.endsWith('.apk')) {
-                def fileName
-                if (variant.buildType.name == 'release') {
-                    fileName = "CloudTrace_${defaultConfig.versionName}_arm64-v8a_release.apk"
-                } else {
-                    fileName = "CloudTrace_${defaultConfig.versionName}_arm64-v8a_debug.apk"
-                }
-                outputFileName=fileName
+                def prefix = variant.flavorName == 'lab' ? 'CloudTrace_Lab' : 'CloudTrace'
+                outputFileName = "${prefix}_${variant.versionName}_arm64-v8a_${variant.buildType.name}.apk"
             }
         }
     }
@@ -187,6 +208,8 @@ android {
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
+    // Lab 专属：LSPosed/Xposed 编译期 API，只参与 Lab 编译、不打进 APK（运行时由 LSPosed 提供）
+    labCompileOnly files('labLibs/xposed-api-82.jar')
     // AppCompat 1.5.1 开始显式依赖于 Lifecycle 2.5.1 和 SavedState 1.2.0
     implementation libs.lifecycle.viewmodel.ktx
     implementation libs.appcompat

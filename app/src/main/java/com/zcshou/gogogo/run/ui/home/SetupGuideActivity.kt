@@ -288,7 +288,7 @@ class SetupGuideActivity : AppCompatActivity() {
                 } else {
                     refreshStatus(state)
                     setExpanded(3)
-                    GlassFeedback.toast(this, "悬浮窗还没打开，把「云迹」的开关打开")
+                    GlassFeedback.toast(this, "悬浮窗还没打开，把「${getString(R.string.app_name)}」的开关打开")
                 }
                 return
             }
@@ -300,7 +300,7 @@ class SetupGuideActivity : AppCompatActivity() {
                 restrictConfirmed = true
                 refreshStatus(state)
                 setExpanded(3)
-                GlassFeedback.toast(this, "解除后回到这里，把「云迹」的悬浮窗开关打开")
+                GlassFeedback.toast(this, "解除后回到这里，把「${getString(R.string.app_name)}」的悬浮窗开关打开")
                 return
             }
         }
@@ -543,10 +543,10 @@ class SetupGuideActivity : AppCompatActivity() {
                 FocusKind.MOCK,
                 "让云迹提供位置",
                 "告诉系统：模拟位置由云迹来提供。",
-                "点下面的按钮 → 滑到页面最底部 → 选择模拟位置信息应用 → 选「云迹」。\n\n找不到就搜索「模拟位置」。",
+                "点下面的按钮 → 滑到页面最底部 → 选择模拟位置信息应用 → 选「${getString(R.string.app_name)}」。\n\n找不到就搜索「模拟位置」。",
                 "去开发者选项",
                 "setup_xiaomi_dev",
-                caption("点这一行，再选「云迹」")
+                caption("点这一行，再选「${getString(R.string.app_name)}」")
             )
         )
         if (SetupGuard.isSideloaded(this)) {
@@ -564,10 +564,10 @@ class SetupGuideActivity : AppCompatActivity() {
             FocusKind.OVERLAY,
             "打开悬浮窗（可选）",
             "用来在跑步软件上方显示控制胶囊。不开也能跑。",
-            "点下面的按钮 → 找到「云迹」→ 打开开关。",
+            "点下面的按钮 → 找到「${getString(R.string.app_name)}」→ 打开开关。",
             "去打开悬浮窗",
             "setup_xiaomi_overlay",
-            caption("打开「云迹」旁边的开关")
+            caption("打开「${getString(R.string.app_name)}」旁边的开关")
         )
         return steps
     }
@@ -717,7 +717,7 @@ class SetupGuideActivity : AppCompatActivity() {
                 }
                 Toast.makeText(
                     this,
-                    "往下滑到最底部 → 点「选择模拟位置信息应用」→ 选「云迹」",
+                    "往下滑到最底部 → 点「选择模拟位置信息应用」→ 选「${getString(R.string.app_name)}」",
                     Toast.LENGTH_LONG
                 ).show()
                 openDeveloperSettings()
@@ -785,7 +785,7 @@ class SetupGuideActivity : AppCompatActivity() {
                         if (step.kind == FocusKind.DEV) {
                             "还没检测到，再连点「${devFieldName()}」几次"
                         } else {
-                            "还没检测到，回到开发者选项选一下「云迹」"
+                            "还没检测到，回到开发者选项选一下「${getString(R.string.app_name)}」"
                         }
                     )
                 }

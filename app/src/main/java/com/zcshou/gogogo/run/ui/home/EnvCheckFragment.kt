@@ -91,7 +91,7 @@ class EnvCheckFragment : Fragment() {
             }
             GlassFeedback.toast(
                 requireContext(),
-                "往下滑到最底部 → 点「选择模拟位置信息应用」→ 选「云迹」",
+                "往下滑到最底部 → 点「选择模拟位置信息应用」→ 选「${getString(R.string.app_name)}」",
                 long = true
             )
             openIntent(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))

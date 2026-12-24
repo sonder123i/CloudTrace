@@ -29,7 +29,7 @@ class UpdateManifestVerifierTest {
         versionCode: Int = BuildConfig.VERSION_CODE + 1,
         mirrorUrl: String = "https://github.com/example/app/releases/download/v1/app.apk"
     ): JSONObject = JSONObject().apply {
-        put("channel", "stable")
+        put("channel", UpdateConfig.CHANNEL)
         put("revision", 100L)
         put("packageName", packageName)
         put("versionCode", versionCode)
@@ -72,7 +72,7 @@ class UpdateManifestVerifierTest {
     @Test
     fun signedManifestRoundTrips() {
         val manifest = UpdateManifestVerifier.verify(
-            envelope(payload()), keys, "stable"
+            envelope(payload()), keys, UpdateConfig.CHANNEL
         )
         assertEquals(BuildConfig.APPLICATION_ID, manifest.packageName)
         assertEquals("1.13.0", manifest.versionName)
@@ -97,7 +97,32 @@ class UpdateManifestVerifierTest {
             )
         )
         assertFailure("MANIFEST_SIGNATURE") {
-            UpdateManifestVerifier.verify(obj.toString(), keys, "stable")
+            UpdateManifestVerifier.verify(obj.toString(), keys, UpdateConfig.CHANNEL)
+        }
+    }
+
+    @Test
+    fun eachEditionAcceptsOnlyItsOwnSignedUpdates() {
+        val lab = BuildConfig.FLAVOR == "lab"
+        val standardId = "com.zcshou.gogogo"
+        val labId = "$standardId.lab"
+        assertEquals(if (lab) labId else standardId, BuildConfig.APPLICATION_ID)
+        assertEquals(if (lab) "lab" else "stable", UpdateConfig.CHANNEL)
+        val otherChannel = if (lab) "stable" else "lab"
+        val otherId = if (lab) standardId else labId
+        assertTrue(UpdateConfig.sources.isNotEmpty())
+        assertTrue(UpdateConfig.sources.none { it.endsWith("/$otherChannel.json") })
+        val same = UpdateManifestVerifier.verify(envelope(payload()), keys)
+        assertEquals(UpdateConfig.CHANNEL, same.channel)
+        assertFailure("MANIFEST_CHANNEL") {
+            UpdateManifestVerifier.verify(envelope(payload().put("channel", otherChannel)), keys)
+        }
+        assertFailure("MANIFEST_PACKAGE") {
+            UpdateManifestVerifier.verify(envelope(payload(packageName = otherId)), keys)
+        }
+        assertFailure("MANIFEST_CHANNEL") {
+            UpdateManifestVerifier.verify(envelope(payload(packageName = otherId)
+                .put("channel", otherChannel)), keys)
         }
     }
 
@@ -105,7 +130,7 @@ class UpdateManifestVerifierTest {
     fun wrongPackageIsRejected() {
         assertFailure("MANIFEST_PACKAGE") {
             UpdateManifestVerifier.verify(
-                envelope(payload(packageName = "com.other.app")), keys, "stable"
+                envelope(payload(packageName = "com.other.app")), keys, UpdateConfig.CHANNEL
             )
         }
     }
@@ -116,7 +141,7 @@ class UpdateManifestVerifierTest {
             UpdateManifestVerifier.verify(
                 envelope(payload(mirrorUrl = "https://127.0.0.1/app.apk")),
                 keys,
-                "stable"
+                UpdateConfig.CHANNEL
             )
         }
     }
@@ -127,7 +152,7 @@ class UpdateManifestVerifierTest {
             UpdateManifestVerifier.verify(
                 envelope(payload(mirrorUrl = "http://github.com/app.apk")),
                 keys,
-                "stable"
+                UpdateConfig.CHANNEL
             )
         }
     }
@@ -135,7 +160,7 @@ class UpdateManifestVerifierTest {
     @Test
     fun olderVersionIsNotInstallCandidate() {
         val manifest = UpdateManifestVerifier.verify(
-            envelope(payload(versionCode = BuildConfig.VERSION_CODE)), keys, "stable"
+            envelope(payload(versionCode = BuildConfig.VERSION_CODE)), keys, UpdateConfig.CHANNEL
         )
         assertFalse(manifest.isInstallCandidate(BuildConfig.VERSION_CODE, 33))
     }
@@ -144,7 +169,7 @@ class UpdateManifestVerifierTest {
     fun unknownSignatureKeyIsRejected() {
         assertFailure("MANIFEST_SIGNATURE") {
             UpdateManifestVerifier.verify(
-                envelope(payload()), emptyMap(), "stable"
+                envelope(payload()), emptyMap(), UpdateConfig.CHANNEL
             )
         }
     }
@@ -152,10 +177,10 @@ class UpdateManifestVerifierTest {
     @Test
     fun highestVersionWinsWhenBothSourcesReturn() {
         val low = UpdateManifestVerifier.verify(
-            envelope(payload(versionCode = BuildConfig.VERSION_CODE + 1)), keys, "stable"
+            envelope(payload(versionCode = BuildConfig.VERSION_CODE + 1)), keys, UpdateConfig.CHANNEL
         )
         val high = UpdateManifestVerifier.verify(
-            envelope(payload(versionCode = BuildConfig.VERSION_CODE + 2)), keys, "stable"
+            envelope(payload(versionCode = BuildConfig.VERSION_CODE + 2)), keys, UpdateConfig.CHANNEL
         )
         assertNotNull(UpdateManifestVerifier.choose(listOf(low, high)))
         assertEquals(

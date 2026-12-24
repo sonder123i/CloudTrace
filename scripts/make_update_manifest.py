@@ -3,7 +3,7 @@
 
 用法：
   python scripts/make_update_manifest.py \
-    --apk app/build/outputs/apk/release/CloudTrace_1.13.0_arm64-v8a_release.apk \
+    --apk app/build/outputs/apk/standard/release/CloudTrace_1.13.0_arm64-v8a_release.apk \
     --mirror gh="GitHub Release"="https://github.com/<owner>/CloudTrace/releases/download/v1.13.0/CloudTrace_1.13.0_arm64-v8a_release.apk" \
     --mirror gitee="Gitee 附件"="https://gitee.com/<owner>/cloud-traces/releases/download/v1.13.0/CloudTrace_1.13.0_arm64-v8a_release.apk" \
     --notes-file release-notes/v1.13.0.md \
@@ -19,6 +19,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import time
@@ -26,7 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE_NAME = "com.zcshou.gogogo"
+PACKAGES = {"stable": "com.zcshou.gogogo", "lab": "com.zcshou.gogogo.lab"}
 MIN_SDK = 27
 ABI = "arm64-v8a"
 KEY_ID = "gogogo-update-2026-11"
@@ -38,13 +39,32 @@ def checked(result):
     return result.stdout
 
 
-def read_version():
-    text = (ROOT / "app" / "build.gradle").read_text(encoding="utf-8")
-    code = re.search(r"versionCode\s+(\d+)", text)
-    name = re.search(r"versionName\s+'([^']+)'", text)
-    if not code or not name:
-        raise SystemExit("无法从 app/build.gradle 读取 versionCode / versionName")
-    return int(code.group(1)), name.group(1)
+def find_aapt2():
+    sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT")
+    props = ROOT / "local.properties"
+    if not sdk and props.exists():
+        for line in props.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.startswith("sdk.dir="):
+                sdk = line[8:].strip().replace("\\:", ":").replace("\\\\", "\\")
+    if sdk:
+        tool = Path(sdk) / "build-tools" / "36.0.0" / ("aapt2.exe" if os.name == "nt" else "aapt2")
+        if tool.is_file():
+            return str(tool)
+    return shutil.which("aapt2") or "aapt2"
+
+
+def read_version(apk, channel, tag=None):
+    # 元数据以签发的 APK 为准，避免把工作区另一个变体的版本写入清单。
+    output = checked(subprocess.run([find_aapt2(), "dump", "badging", str(apk)],
+                                    capture_output=True)).decode("utf-8", errors="replace")
+    info = re.search(r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", output, re.M)
+    if not info or info[1] != PACKAGES[channel]:
+        raise SystemExit(f"APK 包名与 {channel} 渠道不匹配")
+    if tag and tag != ("lab-v" if channel == "lab" else "v") + info[3]:
+        raise SystemExit("发布标签与 APK 版本不匹配")
+    if f"native-code: '{ABI}'" not in output or "application-debuggable" in output:
+        raise SystemExit("预期 ARM64 非调试安装包")
+    return int(info[2]), info[3]
 
 
 def source_sha():
@@ -89,7 +109,8 @@ def verify_signature(pub_path, sig_path, payload_bytes):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--apk", required=True)
-    parser.add_argument("--channel", default="stable", choices=["stable"])
+    parser.add_argument("--channel", default="stable", choices=PACKAGES)
+    parser.add_argument("--tag")
     parser.add_argument(
         "--mirror", action="append", default=[],
         help='id="显示名"="下载 URL"，可重复；至少一个'
@@ -102,7 +123,7 @@ def main():
     parser.add_argument("--key-id", default=KEY_ID)
     parser.add_argument("--force-update", action="store_true")
     parser.add_argument("--source-sha", default="")
-    parser.add_argument("--out", default="docs/update/stable.json")
+    parser.add_argument("--out")
     args = parser.parse_args()
 
     key_file = args.key_file
@@ -121,7 +142,11 @@ def main():
             "更新弹窗会直接把它展示给用户"
         )
     notes = notes[:20000]
-    version_code, version_name = read_version()
+    out = (ROOT / (args.out or f"docs/update/{args.channel}.json")).resolve()
+    for other in PACKAGES:
+        if other != args.channel and out == (ROOT / f"docs/update/{other}.json").resolve():
+            raise SystemExit("拒绝覆盖另一渠道清单")
+    version_code, version_name = read_version(apk, args.channel, args.tag)
 
     mirrors = []
     for spec in args.mirror:
@@ -143,7 +168,7 @@ def main():
     payload = {
         "channel": args.channel,
         "revision": int(time.time()),
-        "packageName": PACKAGE_NAME,
+        "packageName": PACKAGES[args.channel],
         "versionCode": version_code,
         "versionName": version_name,
         "minSdk": MIN_SDK,
@@ -181,7 +206,6 @@ def main():
         os.unlink(pub_path)
         os.unlink(sig_path)
 
-    out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
         json.dumps(envelope, ensure_ascii=False, indent=2) + "\n",

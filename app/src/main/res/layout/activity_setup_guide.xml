@@ -64,7 +64,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:lineSpacingExtra="2dp"
-                    android:text="照着顶部提示做，点「继续」展开对应步骤。设置完按返回键回到云迹即可。"
+                    android:text="@string/setup_app_hint_1"
                     android:textColor="@color/pf_text_secondary"
                     android:textSize="12sp" />
 
@@ -302,7 +302,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
-                        android:text="开发者选项最底部 → 选「云迹」"
+                        android:text="@string/setup_app_hint_2"
                         android:textColor="@color/pf_text_secondary"
                         android:textSize="12sp" />
 
@@ -326,7 +326,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
                             android:lineSpacingExtra="3dp"
-                            android:text="点「选择模拟位置信息应用」，在列表里选「云迹」。这一项在开发者选项页的最底部，往下多滑一屏。找不到入口时，回到设置首页搜索「模拟位置」。"
+                            android:text="@string/setup_app_hint_3"
                             android:textColor="@color/pf_text_primary"
                             android:textSize="13sp" />
 
@@ -369,7 +369,7 @@
                                 android:layout_marginTop="12dp"
                                 android:adjustViewBounds="true"
                                 android:background="@color/pf_card_solid"
-                                android:contentDescription="应用列表里选择云迹"
+                                android:contentDescription="@string/setup_app_hint_4"
                                 android:padding="6dp"
                                 android:scaleType="fitCenter" />
 
@@ -377,7 +377,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="在列表里选「云迹」"
+                                android:text="@string/setup_app_hint_5"
                                 android:textColor="@color/pf_text_tertiary"
                                 android:textSize="11sp" />
                         </LinearLayout>
@@ -509,7 +509,7 @@
                             android:layout_height="wrap_content"
                             android:layout_marginTop="6dp"
                             android:lineSpacingExtra="3dp"
-                            android:text="从 GitHub、浏览器或网盘安装的云迹，会被 Android 当作「未知来源」应用，悬浮窗等敏感权限会被直接冻结。这不是安装失败，也不是云迹在索取额外权限。"
+                            android:text="@string/setup_app_hint_6"
                             android:textColor="@color/pf_text_primary"
                             android:textSize="13sp" />
 
@@ -581,7 +581,7 @@
                             android:layout_marginTop="10dp"
                             android:background="@drawable/bg_primary_button"
                             android:gravity="center"
-                            android:text="打开云迹的应用信息"
+                            android:text="@string/setup_app_hint_7"
                             android:textColor="@color/pf_on_primary"
                             android:textSize="14sp"
                             android:textStyle="bold" />
@@ -693,7 +693,7 @@
                                 android:layout_marginTop="10dp"
                                 android:adjustViewBounds="true"
                                 android:background="@color/pf_card_solid"
-                                android:contentDescription="悬浮窗列表里打开云迹"
+                                android:contentDescription="@string/setup_app_hint_8"
                                 android:padding="6dp"
                                 android:scaleType="fitCenter" />
 
@@ -701,7 +701,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="4dp"
-                                android:text="在悬浮窗列表里打开「云迹」"
+                                android:text="@string/setup_app_hint_9"
                                 android:textColor="@color/pf_text_tertiary"
                                 android:textSize="11sp" />
                         </LinearLayout>
@@ -761,7 +761,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="14dp"
                     android:lineSpacingExtra="3dp"
-                    android:text="配置完成后回到云迹，向导会自动重新检测。悬浮窗失败但开发者选项和模拟位置已就绪时，也可以直接开跑。"
+                    android:text="@string/setup_app_hint_10"
                     android:textColor="@color/pf_text_tertiary"
                     android:textSize="11sp" />
             </LinearLayout>

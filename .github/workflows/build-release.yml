@@ -4,7 +4,8 @@ on:
   workflow_dispatch:
   push:
     tags:
-      - '*'
+      - 'v[0-9]*'
+      - 'lab-v[0-9]*'
 
 permissions:
   contents: write
@@ -34,9 +35,13 @@ jobs:
           distribution: 'adopt'
           cache: gradle
 
-      - name: Get Tag
-        id: var
-        run: echo "tag=${GITHUB_REF#refs/*/}" >> $GITHUB_OUTPUT
+      - name: Select edition from tag
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/lab-v* ]]; then
+            echo "EDITION=lab" >> "$GITHUB_ENV"
+          else
+            echo "EDITION=standard" >> "$GITHUB_ENV"
+          fi
 
       # 创建 local.properties：地图 KEY 与发布签名均来自仓库 secrets
       - name: Create local.properties
@@ -44,6 +49,8 @@ jobs:
           cat << EOF > local.properties
           MAPS_API_KEY=${{ secrets.MAPS_API_KEY }}
           MAPS_SAFE_CODE=${{ secrets.MAPS_SAFE_CODE }}
+          LAB_MAPS_API_KEY=${{ secrets.LAB_MAPS_API_KEY }}
+          LAB_MAPS_SAFE_CODE=${{ secrets.LAB_MAPS_SAFE_CODE }}
           EOF
           # 轮换模式：不配置 Gradle 签名，产出未签名 APK，后面用 lineage 签
           if [ -z "${ROTATE_SIGNING_KEY:-}" ]; then
@@ -69,12 +76,23 @@ jobs:
           test -s keystore/release.jks || { echo "::error::keystore decode failed"; exit 1; }
 
       - name: Build APK
-        run: bash ./gradlew assembleRelease
+        run: bash ./gradlew ":app:assemble${EDITION^}Release"
 
       - name: Get APK Path
         run: |
-          APK_PATH=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
-          test -n "$APK_PATH" || { echo "::error::no release APK produced"; exit 1; }
+          set -euo pipefail
+          DIR="app/build/outputs/apk/$EDITION/release"
+          META="$DIR/output-metadata.json"
+          APP_ID=com.zcshou.gogogo
+          PREFIX=v
+          if [[ "$EDITION" == lab ]]; then APP_ID+=.lab; PREFIX=lab-v; fi
+          jq -e --arg id "$APP_ID" '.applicationId == $id and (.elements | length) == 1' "$META" >/dev/null
+          EXPECTED="$PREFIX$(jq -r '.elements[0].versionName' "$META")"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "$EXPECTED" ]]; then
+            echo "::error::expected tag $EXPECTED"; exit 1
+          fi
+          APK_PATH="$DIR/$(jq -r '.elements[0].outputFile' "$META")"
+          test -s "$APK_PATH"
           echo "APK_PATH=${APK_PATH}" >> $GITHUB_ENV
           echo "FILENAME=$(basename "$APK_PATH")" >> $GITHUB_ENV
 
@@ -144,7 +162,8 @@ jobs:
         with:
           token: ${{ github.token }}
           body: ${{ steps.changelog.outputs.changelog }}
-          prerelease: false
+          prerelease: ${{ env.EDITION == 'lab' }}
+          make_latest: ${{ env.EDITION == 'lab' && 'false' || 'true' }}
           files: ${{ env.APK_PATH }}
 
       # 可选：GITEE_TOKEN 存在时，把同一份 APK 同步到 Gitee 发行版，
@@ -175,6 +194,7 @@ jobs:
               --data-urlencode "tag_name=${TAG}" \
               --data-urlencode "target_commitish=master" \
               --data-urlencode "name=云迹 ${TAG#v}" \
+              -d "prerelease=$([[ "$EDITION" == lab ]] && echo true || echo false)" \
               --data-urlencode "body=${BODY}" | jq -r .id)
           fi
           echo "Gitee release id: ${RID}"
