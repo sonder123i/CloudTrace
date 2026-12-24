@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LSPosed 推荐作用域：运动世界校园、步道乐跑 -->
+    <string-array name="lab_xposed_scope">
+        <item>com.zjwh.android_wh_physicalfitness</item>
+        <item>com.lptiyu.tanke</item>
+    </string-array>
+</resources>

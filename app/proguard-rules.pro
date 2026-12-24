@@ -36,3 +36,7 @@
     public static int d(...);
     public static int i(...);
 }
+
+# 云迹 Lab 的 LSPosed 模块入口：assets/xposed_init 用类名反射加载，不能被 R8 改名/裁剪。标准版没有这些类。
+-keep class com.zcshou.gogogo.lab.hook.** { *; }
+-dontwarn de.robv.android.xposed.**
