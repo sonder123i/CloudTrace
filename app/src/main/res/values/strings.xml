@@ -282,6 +282,13 @@
     <string name="settings_render">渲染质量</string>
     <string name="settings_wifi_scan">后台 Wi-Fi 扫描</string>
     <string name="settings_inject">坐标注入频率</string>
+    <string name="location_diagnostics">定位诊断 V3</string>
+    <string name="location_diagnostics_sub">卫星状态、定位连续性与后台限制</string>
+    <string name="location_diagnostics_hint">先在户外打开此页，观察卫星状态。两分钟内开始模拟，结束后再回到此页查看恢复情况并导出。只保留本次进程的数据，不能确认其他应用采用的位置。</string>
+    <string name="location_diagnostics_events">最近事件 · 本次进程</string>
+    <string name="location_diagnostics_privacy">坐标仅在内存中计算距离，结束模拟后释放。报告包含设备型号、版本、通道状态、距离和统计，不含坐标、路线或原始日志。</string>
+    <string name="location_diagnostics_export">导出脱敏报告</string>
+    <string name="location_diagnostics_saved">定位报告已保存</string>
     <string name="settings_shizuku">Shizuku 自动断网（实验性）</string>
     <string name="settings_step_guard">计步守护</string>
     <string name="settings_step_guard_desc">步数长时间不动时提醒放入口袋 · 默认关闭</string>
@@ -297,4 +304,14 @@
     <!-- 启动动画 · 字标副行（拉丁字母固定，不参与翻译） -->
     <string name="splash_wordmark_subtitle" translatable="false">CLOUDTRACE</string>
 
+    <string name="setup_app_hint_1">照着顶部提示做，点「继续」展开对应步骤。设置完按返回键回到云迹即可。</string>
+    <string name="setup_app_hint_2">开发者选项最底部 → 选「云迹」</string>
+    <string name="setup_app_hint_3">点「选择模拟位置信息应用」，在列表里选「云迹」。这一项在开发者选项页的最底部，往下多滑一屏。找不到入口时，回到设置首页搜索「模拟位置」。</string>
+    <string name="setup_app_hint_4">应用列表里选择云迹</string>
+    <string name="setup_app_hint_5">在列表里选「云迹」</string>
+    <string name="setup_app_hint_6">从 GitHub、浏览器或网盘安装的云迹，会被 Android 当作「未知来源」应用，悬浮窗等敏感权限会被直接冻结。这不是安装失败，也不是云迹在索取额外权限。</string>
+    <string name="setup_app_hint_7">打开云迹的应用信息</string>
+    <string name="setup_app_hint_8">悬浮窗列表里打开云迹</string>
+    <string name="setup_app_hint_9">在悬浮窗列表里打开「云迹」</string>
+    <string name="setup_app_hint_10">配置完成后回到云迹，向导会自动重新检测。悬浮窗失败但开发者选项和模拟位置已就绪时，也可以直接开跑。</string>
 </resources>
