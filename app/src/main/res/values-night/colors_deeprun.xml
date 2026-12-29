@@ -122,6 +122,7 @@
     <color name="dr_text_float_shadow">#33FFFFFF</color>
 
     <!-- 未选中 Tab：深色玻璃上保持柔灰但不消失 -->
+    <color name="dr_glass_label">#DFE6F5</color>
     <color name="dr_text_unselected">#B8B8BD</color>
 
     <!-- V6.0 导航光学玻璃底色（alpha 即染色强度）。

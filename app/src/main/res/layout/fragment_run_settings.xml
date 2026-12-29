@@ -337,6 +337,16 @@
                     android:orientation="vertical">
 
                     <include
+                        android:id="@+id/rowLocationDiagnostics"
+                        layout="@layout/item_env_row" />
+
+                    <View
+                        android:layout_width="match_parent"
+                        android:layout_height="1dp"
+                        android:layout_marginStart="16dp"
+                        android:background="@color/pf_stroke" />
+
+                    <include
                         android:id="@+id/rowWifiScan"
                         layout="@layout/item_env_row" />
 

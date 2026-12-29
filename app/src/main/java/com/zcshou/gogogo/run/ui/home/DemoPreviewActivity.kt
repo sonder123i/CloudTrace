@@ -22,6 +22,7 @@ import com.zcshou.gogogo.R
 import com.zcshou.gogogo.run.engine.CoordTransformUtil
 import com.zcshou.gogogo.run.engine.TrackMathUtils
 import com.zcshou.gogogo.run.engine.TrackTemplates
+import com.zcshou.gogogo.run.ui.theme.ChinaMapGuard
 import com.zcshou.gogogo.run.ui.theme.MapStyleHelper
 import com.zcshou.gogogo.run.ui.theme.ThemeHelper
 import kotlinx.coroutines.delay
@@ -51,6 +52,7 @@ class DemoPreviewActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnDemoClose).setOnClickListener { finish() }
 
         val map = mapView.map
+        ChinaMapGuard.apply(map)
         mapView.showZoomControls(false)
         map.uiSettings.setScrollGesturesEnabled(false)
         map.uiSettings.setZoomGesturesEnabled(false)

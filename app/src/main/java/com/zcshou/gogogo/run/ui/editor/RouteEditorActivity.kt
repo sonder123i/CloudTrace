@@ -34,6 +34,7 @@ import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.dynamicanimation.animation.SpringAnimation
 import androidx.dynamicanimation.animation.SpringForce
 import androidx.lifecycle.lifecycleScope
@@ -66,6 +67,7 @@ import com.baidu.mapapi.search.route.WalkingRoutePlanOption
 import com.baidu.mapapi.search.route.WalkingRouteResult
 import com.baidu.mapapi.search.sug.SuggestionSearch
 import com.baidu.mapapi.search.sug.SuggestionSearchOption
+import com.zcshou.gogogo.BuildConfig
 import com.zcshou.gogogo.R
 import com.zcshou.gogogo.run.data.db.RunRouteEntity
 import com.zcshou.gogogo.run.data.repository.RunRepository
@@ -74,11 +76,12 @@ import com.zcshou.gogogo.run.engine.TrackJsonCodec
 import com.zcshou.gogogo.run.engine.TrackMathUtils
 import com.zcshou.gogogo.run.engine.TrackTemplates
 import com.zcshou.gogogo.run.engine.TrackMathUtils.LatLng as Wgs
-import com.zcshou.gogogo.run.engine.toWgsJson
 import com.zcshou.gogogo.run.guard.RealLocationSampler
 import com.zcshou.gogogo.run.ui.glass.GlassDialogs
-import com.zcshou.gogogo.run.ui.glass.LiquidGlassContainer
+import com.zcshou.gogogo.run.ui.glass.GlassSurface
+import com.zcshou.gogogo.run.ui.glass.GlassRenderGate
 import com.zcshou.gogogo.run.ui.overlay.FiberTrail
+import com.zcshou.gogogo.run.ui.theme.ChinaMapGuard
 import com.zcshou.gogogo.run.ui.theme.MapStyleHelper
 import com.zcshou.gogogo.run.ui.theme.ThemeHelper
 import kotlinx.coroutines.Dispatchers
@@ -159,7 +162,7 @@ class RouteEditorActivity : AppCompatActivity() {
     private lateinit var switchSnap: Switch
     private lateinit var switchClose: Switch
     private lateinit var panelPresetAlign: LinearLayout
-    private lateinit var panelPresetLocked: LiquidGlassContainer
+    private lateinit var panelPresetLocked: FrameLayout
     private lateinit var editorBottomDock: View
     private lateinit var dockHeader: View
     private lateinit var dockActionRow: View
@@ -201,8 +204,9 @@ class RouteEditorActivity : AppCompatActivity() {
     private var trackMeters = 400
     private val anchors = mutableListOf<Wgs>()
     private val freehandStrokes = mutableListOf<List<Wgs>>()
-    private var currentStroke = mutableListOf<Wgs>()
-    private var lastStrokeEndScreen: Point? = null
+    private val currentStroke = mutableListOf<Wgs>()
+    private var continueStroke = false
+    private lateinit var strokePreview: StrokePreviewView
     private var drawingStroke = false
     private var freehandLocked = true
     private var autoCloseLoop = true
@@ -226,9 +230,11 @@ class RouteEditorActivity : AppCompatActivity() {
     private var segmentTimeoutJob: Job? = null
 
     private var mainPolyline: FiberTrail? = null
-    private var freehandPolyline: FiberTrail? = null
-    private val anchorMarkers = mutableListOf<Marker>()
-    private val distanceMarkers = mutableListOf<Marker>()
+    private var trailJob: Job? = null
+    private val anchorMarkers = mutableMapOf<Int, Marker>()
+    private val distanceMarkers = mutableMapOf<Int, Marker>()
+    private var renderedAnchors: List<Wgs> = emptyList()
+    private var renderedClosed = false
     private var previewMarker: Marker? = null
     private var previewJob: Job? = null
     private var lockPulse: android.animation.ValueAnimator? = null
@@ -415,12 +421,9 @@ class RouteEditorActivity : AppCompatActivity() {
         mapView = findViewById(R.id.editMapView)
         baiduMap = mapView.map
         editorTopPanel = findViewById(R.id.editorTopPanel)
-        (editorTopPanel as? com.example.liquidglass.LiquidGlassView)?.apply {
-            com.zcshou.gogogo.run.ui.glass.MapBackdropCapture.bind(this, mapView)
-            com.zcshou.gogogo.run.ui.glass.GlassRenderGate.registerMapPanel(this)
-            com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.applyMapPanel(this)
-        }
+        GlassRenderGate.registerMapPanel(findViewById(R.id.editorTopPanel), mapView, GlassSurface.TOOLBAR)
         reticle = findViewById(R.id.opticalReticle)
+        strokePreview = findViewById(R.id.strokePreview)
         lockBorder = findViewById(R.id.mapLockBorder)
         freehandLockChip = findViewById(R.id.freehandLockChip)
         searchInput = findViewById(R.id.searchInput)
@@ -439,11 +442,7 @@ class RouteEditorActivity : AppCompatActivity() {
         panelPresetAlign = findViewById(R.id.panelPresetAlign)
         panelPresetLocked = findViewById(R.id.panelPresetLocked)
         editorBottomDock = findViewById(R.id.editorBottomDock)
-        (editorBottomDock as? com.example.liquidglass.LiquidGlassView)?.apply {
-            com.zcshou.gogogo.run.ui.glass.MapBackdropCapture.bind(this, mapView)
-            com.zcshou.gogogo.run.ui.glass.GlassRenderGate.registerMapPanel(this)
-            com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.applyMapPanel(this)
-        }
+        GlassRenderGate.registerMapPanel(findViewById(R.id.editorBottomDock), mapView, GlassSurface.CONSOLE)
         dockHeader = findViewById(R.id.dockHeader)
         dockActionRow = findViewById(R.id.dockActionRow)
         dockSaveRow = findViewById(R.id.dockSaveRow)
@@ -526,12 +525,14 @@ class RouteEditorActivity : AppCompatActivity() {
     }
 
     private fun setupMap() {
+        ChinaMapGuard.apply(baiduMap)
         MapStyleHelper.applyForTheme(mapView)
         mapView.showZoomControls(false)
         // 底部被建圈坞站占满：Logo / 比例尺放到顶部面板下方，避免被坞站遮住
         repositionMapAttribution()
         baiduMap.setOnMapLoadedCallback {
             mapReady = true
+            ChinaMapGuard.apply(baiduMap)
             repositionMapAttribution()
             // 地图引擎就绪后按当前选定图层重套皮肤，防止深色底图残留或覆盖卫星/标准图层
             applyLayer(mapLayer)
@@ -579,11 +580,20 @@ class RouteEditorActivity : AppCompatActivity() {
 
             override fun onMapStatusChange(status: MapStatus) {
                 com.zcshou.gogogo.run.ui.glass.GlassRenderGate.requestMapRefresh(260L)
-                if (mode == EditMode.PRESET && presetStage == PresetStage.ALIGN) updateCrosshair()
+                if (mode == EditMode.PRESET && presetStage == PresetStage.ALIGN &&
+                    status.zoom != lastReticleZoom
+                ) {
+                    lastReticleZoom = status.zoom
+                    schedulePresetFrame()
+                }
             }
 
             override fun onMapStatusChangeFinish(status: MapStatus) {
-                if (mode == EditMode.PRESET && presetStage == PresetStage.ALIGN) updateCrosshair()
+                com.zcshou.gogogo.run.ui.glass.GlassRenderGate.requestMapRefresh()
+                if (mode == EditMode.PRESET && presetStage == PresetStage.ALIGN) {
+                    lastReticleZoom = status.zoom
+                    updateCrosshair()
+                }
                 refreshDockBackdrop()
             }
         })
@@ -627,7 +637,6 @@ class RouteEditorActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnUnlock).setOnClickListener {
             presetStage = PresetStage.ALIGN
             updateModeUi()
-            updateCrosshair()
             refreshUi()
             toast("已解锁：拖动地图重新对准操场")
         }
@@ -664,7 +673,7 @@ class RouteEditorActivity : AppCompatActivity() {
             rotationDeg = rotationBase + offset
             rotateValue.text = String.format(Locale.US, "%.0f°", normalizeAngle(rotationDeg))
             markEdited()
-            if (presetStage == PresetStage.LOCKED) rebuildPreset() else updateCrosshair()
+            schedulePresetFrame()
         }
     }
 
@@ -693,9 +702,13 @@ class RouteEditorActivity : AppCompatActivity() {
         super.onResume()
         com.zcshou.gogogo.run.ui.glass.GlassRenderGate.setActive(true)
         mapView.onResume()
+        lockPulse?.resume()
     }
 
     override fun onPause() {
+        if (drawingStroke) cancelOrFinishCurrentStroke()
+        flushPresetFrame()
+        lockPulse?.pause()
         // 锁屏 / 切后台：立即停掉地图面板的光学着色器刷新
         com.zcshou.gogogo.run.ui.glass.GlassRenderGate.setActive(false)
         super.onPause()
@@ -706,6 +719,8 @@ class RouteEditorActivity : AppCompatActivity() {
     private var ghostDescriptor: BitmapDescriptor? = null
 
     override fun onDestroy() {
+        trailJob?.cancel()
+        cancelPresetFrame()
         stopPreview()
         segmentTimeoutJob?.cancel()
         lockPulse?.cancel()
@@ -738,6 +753,8 @@ class RouteEditorActivity : AppCompatActivity() {
     }
 
     private fun setMode(next: EditMode, userChange: Boolean = true) {
+        cancelPresetFrame()
+        if (drawingStroke) cancelOrFinishCurrentStroke()
         if (mode == next && !userChange) {
             updateModeUi()
             refreshUi()
@@ -964,16 +981,40 @@ class RouteEditorActivity : AppCompatActivity() {
 
     // ---------------- 操场套模：中心准星 + 锁定 + 微调 ----------------
 
+    private var lastReticleZoom = Float.NaN
+    private var pendingPresetFrame = false
+    private val presetFrame = Runnable {
+        pendingPresetFrame = false
+        if (mode == EditMode.PRESET && !isDestroyed) {
+            if (presetStage == PresetStage.LOCKED) rebuildPreset() else updateCrosshair()
+        }
+    }
+
+    private fun schedulePresetFrame() {
+        if (pendingPresetFrame) return
+        pendingPresetFrame = true
+        mapView.postOnAnimation(presetFrame)
+    }
+
+    private fun cancelPresetFrame() {
+        if (!pendingPresetFrame) return
+        mapView.removeCallbacks(presetFrame)
+        pendingPresetFrame = false
+    }
+
+    private fun flushPresetFrame() {
+        if (!pendingPresetFrame) return
+        cancelPresetFrame()
+        presetFrame.run()
+    }
+
     private fun updateCrosshair() {
-        val show = mode == EditMode.PRESET && presetStage == PresetStage.ALIGN
-        reticle.showTrack = show
-        reticle.templatePoints = TrackTemplates.template(presetId).localPoints
-        reticle.metersScale = targetLapMeters / baseLapOf(presetId)
-        reticle.rotationDeg = rotationDeg
-        reticle.pxPerMeter = pxPerMeter()
-        reticle.offsetX = 0f
-        reticle.offsetY = 0f
-        reticle.invalidate()
+        if (mode != EditMode.PRESET || presetStage != PresetStage.ALIGN) return
+        cancelPresetFrame()
+        reticle.setTrack(
+            TrackTemplates.template(presetId).localPoints, rotationDeg,
+            (targetLapMeters / baseLapOf(presetId) * pxPerMeter()).toFloat()
+        )
     }
 
     private fun pxPerMeter(): Float {
@@ -1036,7 +1077,7 @@ class RouteEditorActivity : AppCompatActivity() {
         presetChips.forEach { (id, chip) ->
             val on = id == selected
             chip.setBackgroundResource(if (on) R.drawable.bg_tab_selected else R.drawable.bg_secondary_button)
-            chip.setTextColor(getColor(if (on) R.color.pf_volt else R.color.pf_text_secondary))
+            chip.setTextColor(getColor(if (on) R.color.pf_volt else R.color.dr_glass_label))
             chip.setTypeface(null, if (on) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
         }
     }
@@ -1053,6 +1094,7 @@ class RouteEditorActivity : AppCompatActivity() {
     }
 
     private fun rebuildPreset() {
+        cancelPresetFrame()
         val center = centerWgs ?: return
         val template = TrackTemplates.template(presetId)
         val scale = (targetLapMeters / baseLapOf(presetId)).coerceIn(0.2, 4.0)
@@ -1070,9 +1112,11 @@ class RouteEditorActivity : AppCompatActivity() {
 
     private fun setTargetLap(value: Double) {
         targetLapMeters = value.coerceIn(200.0, 500.0).roundToInt().toDouble()
-        updateSliderPositions()
+        val label = "${targetLapMeters.toInt()}m"
+        lapValueAlign.text = label
+        lapValueLock.text = label
         markEdited()
-        if (presetStage == PresetStage.LOCKED) rebuildPreset() else updateCrosshair()
+        schedulePresetFrame()
     }
 
     private fun setQuickAngle(base: Double) {
@@ -1121,7 +1165,7 @@ class RouteEditorActivity : AppCompatActivity() {
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-            override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(seekBar: SeekBar?) = flushPresetFrame()
         })
     }
 
@@ -1180,21 +1224,20 @@ class RouteEditorActivity : AppCompatActivity() {
                 }
             }
         } catch (t: Throwable) {
-            drawingStroke = false
+            discardStroke()
             toast("手绘轨迹出现异常，已跳过本笔")
         }
     }
 
     private fun startOrContinueStroke(screen: Point, wgs: Wgs) {
-        val end = lastStrokeEndScreen
-        val nearEnd = end != null && hypot((end.x - screen.x).toDouble(), (end.y - screen.y).toDouble()) < dp(40)
-        currentStroke = if (nearEnd && freehandStrokes.isNotEmpty()) {
-            freehandStrokes.removeAt(freehandStrokes.lastIndex).toMutableList()
-        } else {
-            mutableListOf()
+        val end = freehandStrokes.lastOrNull()?.lastOrNull()?.let {
+            runCatching { baiduMap.projection.toScreenLocation(toBd(it)) }.getOrNull()
         }
+        continueStroke = end != null &&
+            hypot((end.x - screen.x).toDouble(), (end.y - screen.y).toDouble()) < dp(40)
+        currentStroke.clear()
         currentStroke.add(wgs)
-        updateFreehandLivePolyline()
+        strokePreview.begin(end, screen)
     }
 
     private fun appendStrokePoint(x: Float, y: Float) {
@@ -1204,28 +1247,32 @@ class RouteEditorActivity : AppCompatActivity() {
         val last = currentStroke.lastOrNull()
         if (last == null || TrackMathUtils.distanceMeters(last, wgs) >= 1.2) {
             currentStroke.add(wgs)
-            updateFreehandLivePolyline()
+            strokePreview.append(x, y)
         }
     }
 
     private fun finishStroke() {
         if (currentStroke.size < 2) {
-            currentStroke.clear()
-            updateFreehandLivePolyline()
+            discardStroke()
             return
         }
-        val raw = currentStroke.toList()
-        var smoothed = TrackMathUtils.smooth3(raw)
+        val merge = continueStroke && freehandStrokes.isNotEmpty()
+        val raw = if (merge) freehandStrokes.last() + currentStroke else currentStroke.toList()
+        val smoothed = TrackMathUtils.smooth3(raw)
         var simplified = RouteSources.simplifyRdp(smoothed, 1.0)
         if (simplified.size < 2) simplified = smoothed
         if (simplified.size < 2) simplified = raw
+        if (merge) freehandStrokes.removeAt(freehandStrokes.lastIndex)
         freehandStrokes.add(simplified)
-        lastStrokeEndScreen = runCatching {
-            baiduMap.projection.toScreenLocation(toBd(raw.last()))
-        }.getOrNull()
-        currentStroke.clear()
+        discardStroke()
         markEdited()
         recomputeFreehandDense(applySnap = true)
+    }
+
+    private fun discardStroke() {
+        drawingStroke = false
+        currentStroke.clear()
+        strokePreview.clear()
     }
 
     /** 双指落下时：短笔直接丢弃，长笔收尾，避免捏合缩放留下乱线 */
@@ -1233,8 +1280,7 @@ class RouteEditorActivity : AppCompatActivity() {
         if (currentStroke.size >= 8) {
             finishStroke()
         } else {
-            currentStroke.clear()
-            updateFreehandLivePolyline()
+            discardStroke()
         }
     }
 
@@ -1261,6 +1307,7 @@ class RouteEditorActivity : AppCompatActivity() {
     }
 
     private fun toggleFreehandLock() {
+        if (drawingStroke) cancelOrFinishCurrentStroke()
         freehandLocked = !freehandLocked
         updateFreehandLockUi()
         updateMapGestures()
@@ -1276,7 +1323,7 @@ class RouteEditorActivity : AppCompatActivity() {
         freehandLockChip.text =
             if (freehandLocked) "地图已锁定 · 单指画线" else "自由拖动视野"
         val lockColor = getColor(
-            if (freehandLocked) R.color.pf_volt else R.color.pf_text_secondary
+            if (freehandLocked) R.color.pf_volt else R.color.dr_glass_label
         )
         freehandLockChip.setTextColor(lockColor)
         freehandLockChip.compoundDrawableTintList =
@@ -1304,25 +1351,6 @@ class RouteEditorActivity : AppCompatActivity() {
         return out
     }
 
-    private fun updateFreehandLivePolyline() {
-        val raw = combinedFreehand()
-        if (raw.size < 2) {
-            freehandPolyline?.remove()
-            freehandPolyline = null
-            return
-        }
-        val bdPoints = raw.map { toBd(it) }
-        val overlay = freehandPolyline
-        if (overlay == null) {
-            freehandPolyline = FiberTrail.create(
-                baiduMap, bdPoints,
-                resources.displayMetrics.density,
-                ThemeHelper.isDark(this)
-            )
-        } else {
-            overlay.update(bdPoints)
-        }
-    }
 
     private fun recomputeFreehandDense(applySnap: Boolean) {
         val raw = combinedFreehand()
@@ -1345,10 +1373,9 @@ class RouteEditorActivity : AppCompatActivity() {
         isClockwise = RouteSources.isClockwise(points)
         buildMode = "FREE_DRAW"
         sourceHint = "手绘路线"
+        refreshUi()
         if (applySnap && roadSnapEnabled) {
             startFreehandSnap(points)
-        } else {
-            refreshUi()
         }
     }
 
@@ -1602,7 +1629,7 @@ class RouteEditorActivity : AppCompatActivity() {
         val clear = ColorDrawable(Color.TRANSPARENT)
         listOf(layerDark, layerNormal, layerSat).forEach { it.background = clear }
         listOf(layerDark, layerNormal, layerSat).forEach {
-            it.setTextColor(getColor(R.color.pf_text_secondary))
+            it.setTextColor(getColor(R.color.dr_glass_label))
         }
         val active = when (layer) {
             MapLayer.DARK -> layerDark
@@ -1619,7 +1646,15 @@ class RouteEditorActivity : AppCompatActivity() {
         suggestionSearch.setOnGetSuggestionResultListener { result ->
             // 百度回调可能在页面销毁后异步到达，先判活再弹窗，防 BadTokenException
             if (isFinishing || isDestroyed) return@setOnGetSuggestionResultListener
-            val all = result?.allSuggestions.orEmpty()
+            val error = result?.error
+            if (result == null || (error != null && error != SearchResult.ERRORNO.NO_ERROR)) {
+                toast(
+                    if (BuildConfig.LAB_EDITION) "搜索服务异常，请检查网络后重试"
+                    else "没有搜到结果"
+                )
+                return@setOnGetSuggestionResultListener
+            }
+            val all = result.allSuggestions.orEmpty()
             if (all.isEmpty()) {
                 toast("没有搜到结果")
                 return@setOnGetSuggestionResultListener
@@ -1632,8 +1667,12 @@ class RouteEditorActivity : AppCompatActivity() {
                 .setItems(labels) { _, which ->
                     val info = all[which]
                     val pt = info.pt ?: return@setItems
-                    baiduMap.setMapStatus(MapStatusUpdateFactory.newLatLngZoom(pt, 18f))
                     val w = toWgs(pt)
+                    if (!ChinaMapGuard.isInsideChina(w.lat, w.lng)) {
+                        toast("仅支持国内地点")
+                        return@setItems
+                    }
+                    baiduMap.setMapStatus(MapStatusUpdateFactory.newLatLngZoom(pt, 18f))
                     rememberSearch(info.key ?: info.address ?: "地点", w)
                     updateCrosshair()
                 }
@@ -1697,7 +1736,7 @@ class RouteEditorActivity : AppCompatActivity() {
                 maxWidth = dp(120)
                 gravity = Gravity.CENTER
                 setPadding(dp(10), dp(4), dp(10), dp(4))
-                val ink = getColor(R.color.pf_text_secondary)
+                val ink = getColor(R.color.dr_glass_label)
                 setTextColor(ink)
                 compoundDrawableTintList = android.content.res.ColorStateList.valueOf(ink)
                 background = ContextCompat.getDrawable(this@RouteEditorActivity, R.drawable.bg_secondary_button)
@@ -1734,7 +1773,7 @@ class RouteEditorActivity : AppCompatActivity() {
             }
             EditMode.FREE -> {
                 when {
-                    currentStroke.isNotEmpty() -> currentStroke.clear()
+                    currentStroke.isNotEmpty() -> discardStroke()
                     freehandStrokes.isNotEmpty() -> freehandStrokes.removeAt(freehandStrokes.lastIndex)
                     else -> {
                         toast("没有可撤销的笔画")
@@ -1784,8 +1823,7 @@ class RouteEditorActivity : AppCompatActivity() {
         cancelRoadSearch()
         anchors.clear()
         freehandStrokes.clear()
-        currentStroke.clear()
-        lastStrokeEndScreen = null
+        discardStroke()
         densePoints = emptyList()
         lapMeters = 0.0
         isClosed = false
@@ -1804,6 +1842,7 @@ class RouteEditorActivity : AppCompatActivity() {
     // ---------------- 预览 / 保存 ----------------
 
     private fun previewRun() {
+        flushPresetFrame()
         if (densePoints.size < 3) {
             toast("请先生成轨迹")
             return
@@ -1876,6 +1915,7 @@ class RouteEditorActivity : AppCompatActivity() {
     }
 
     private fun saveRoute() {
+        flushPresetFrame()
         if (mode == EditMode.PRESET && presetStage == PresetStage.ALIGN) {
             toast("请先点「锁定跑道并微调」再保存")
             return
@@ -1884,18 +1924,7 @@ class RouteEditorActivity : AppCompatActivity() {
             toast("请至少标记 2 个点形成有效路线")
             return
         }
-        val center = densePoints[densePoints.size / 2]
-        status.text = "正在获取地标名称…"
-        lifecycleScope.launch {
-            val poi = withTimeoutOrNull(2_500) { reverseName(center) }
-            if (isFinishing || isDestroyed) return@launch
-            val autoName = if (poi != null) {
-                String.format(Locale.US, "%s · %.0fm", poi, lapMeters)
-            } else {
-                defaultRouteName()
-            }
-            showSaveDialog(autoName)
-        }
+        showSaveDialog(defaultRouteName())
     }
 
     private suspend fun reverseName(center: Wgs): String? = withTimeoutOrNull(2_500) {
@@ -1939,8 +1968,7 @@ class RouteEditorActivity : AppCompatActivity() {
     }
 
     private fun showSaveDialog(defaultName: String) {
-        // 弹窗出现时隐藏底部栏「正在获取地标名称…」，避免被弹窗盖住一半
-        status.visibility = View.GONE
+        val points = densePoints
         val view = layoutInflater.inflate(R.layout.dialog_save_route, null)
         val input = view.findViewById<EditText>(R.id.saveRouteName).apply {
             setText(defaultName)
@@ -1994,15 +2022,22 @@ class RouteEditorActivity : AppCompatActivity() {
                 }
             }
         }
-        dialog.setOnDismissListener {
-            status.visibility = View.VISIBLE
-            updateStatusText()
-        }
         dialog.show()
         input.requestFocus()
         dialog.window?.setSoftInputMode(
             android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
         )
+        // 地标只作建议，慢网时立即可保存，输入过名称后绝不回填。
+        var edited = false
+        input.doAfterTextChanged { edited = true }
+        val suggestion = lifecycleScope.launch {
+            val poi = reverseName(points[points.size / 2]) ?: return@launch
+            if (!edited && dialog.isShowing && points === densePoints && !isFinishing) {
+                input.setText(String.format(Locale.US, "%s · %.0fm", poi, lapMeters))
+                input.setSelection(input.length())
+            }
+        }
+        dialog.setOnDismissListener { suggestion.cancel() }
     }
 
     /**
@@ -2010,45 +2045,43 @@ class RouteEditorActivity : AppCompatActivity() {
      *                  null 时作为新路线插入
      */
     private fun persistRoute(name: String, overwrite: RunRouteEntity? = null) {
+        // densePoints 每次重建都会整体替换，只有可变锚点需要复制。
+        val points = densePoints
+        val nodes = if (mode == EditMode.TRACK) anchors.toList() else emptyList()
+        val elevation = importedElevationProfile?.takeIf { it.size == points.size }
+        val meters = lapMeters
         val altitude = sampleAltitude()
-        val base = overwrite ?: RunRouteEntity(
-            name = name,
-            buildMode = buildMode,
-            singleLapMeters = lapMeters,
-            isClosedLoop = isClosed,
-            isClockwise = isClockwise,
-            denseWaypointsJson = densePoints.toWgsJson(),
-            anchorNodesJson = if (mode == EditMode.TRACK) TrackJsonCodec.encode(anchors) else "[]",
-            baseAltitudeMeters = altitude
-        )
-        val entity = base.copy(
-            name = name,
-            buildMode = buildMode,
-            singleLapMeters = lapMeters,
-            isClosedLoop = isClosed,
-            isClockwise = isClockwise,
-            denseWaypointsJson = densePoints.toWgsJson(),
-            anchorNodesJson = if (mode == EditMode.TRACK) TrackJsonCodec.encode(anchors) else "[]",
-            baseAltitudeMeters = altitude,
-            // 真实海拔剖面：与最终 densePoints 等长才写入，否则置空让预览页回退估算
-            elevationProfileJson = importedElevationProfile
-                ?.takeIf { it.size == densePoints.size }
-                ?.let { RouteSources.elevationProfileJson(it) }
+        val snapshot = RunRouteEntity(
+            name = name, buildMode = buildMode, singleLapMeters = meters,
+            isClosedLoop = isClosed, isClockwise = isClockwise,
+            denseWaypointsJson = "[]", anchorNodesJson = "[]", baseAltitudeMeters = altitude
         )
         lifecycleScope.launch {
-            if (overwrite != null) {
-                repository.updateRoute(entity)
-                toast(String.format(Locale.US, "已覆盖「%s」· %.0f m", name, lapMeters))
-                status.text = String.format(
-                    Locale.US, "已更新 #%d · %s · 单圈 %.0f m", overwrite.id, name, lapMeters
+            val entity = withContext(Dispatchers.Default) {
+                (overwrite ?: snapshot).copy(
+                    name = name, buildMode = snapshot.buildMode, singleLapMeters = meters,
+                    isClosedLoop = snapshot.isClosedLoop, isClockwise = snapshot.isClockwise,
+                    denseWaypointsJson = TrackJsonCodec.encode(points),
+                    anchorNodesJson = if (nodes.isEmpty()) "[]" else TrackJsonCodec.encode(nodes),
+                    baseAltitudeMeters = altitude,
+                    elevationProfileJson = elevation?.let { RouteSources.elevationProfileJson(it) }
                 )
-            } else {
-                val id = repository.saveRoute(entity)
-                toast(String.format(Locale.US, "已保存 #%d：%.0f m · 海拔 %.0f m", id, lapMeters, altitude))
-                status.text = String.format(Locale.US, "已保存 #%d · %s · 单圈 %.0f m", id, name, lapMeters)
             }
-            draftSuppressed = true
-            clearDraft()
+            val id = if (overwrite != null) {
+                repository.updateRoute(entity)
+                toast(String.format(Locale.US, "已覆盖「%s」· %.0f m", name, meters))
+                overwrite.id
+            } else {
+                val savedId = repository.saveRoute(entity)
+                toast(String.format(Locale.US, "已保存 #%d：%.0f m · 海拔 %.0f m", savedId, meters, altitude))
+                savedId
+            }
+            if (points === densePoints) {
+                val action = if (overwrite == null) "已保存" else "已更新"
+                status.text = String.format(Locale.US, "$action #%d · %s · 单圈 %.0f m", id, name, meters)
+                draftSuppressed = true
+                clearDraft()
+            }
         }
     }
 
@@ -2111,6 +2144,7 @@ class RouteEditorActivity : AppCompatActivity() {
      * 带 tnum 的等宽数字在跳秒时不会左右抖动。
      */
     private fun renderLapTelemetry(raw: String) {
+        if (raw.contentEquals(lapText.text)) return
         val spannable = android.text.SpannableString(raw)
         val firstDigit = raw.indexOfFirst { it.isDigit() }
         if (firstDigit > 0) {
@@ -2120,7 +2154,7 @@ class RouteEditorActivity : AppCompatActivity() {
                 android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             spannable.setSpan(
-                android.text.style.ForegroundColorSpan(getColor(R.color.pf_text_secondary)),
+                android.text.style.ForegroundColorSpan(getColor(R.color.dr_glass_label)),
                 0, firstDigit,
                 android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
@@ -2138,7 +2172,7 @@ class RouteEditorActivity : AppCompatActivity() {
                 android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
             spannable.setSpan(
-                android.text.style.ForegroundColorSpan(getColor(R.color.pf_text_secondary)),
+                android.text.style.ForegroundColorSpan(getColor(R.color.dr_glass_label)),
                 suffixStart, raw.length,
                 android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
             )
@@ -2161,7 +2195,8 @@ class RouteEditorActivity : AppCompatActivity() {
             EditMode.FREE -> if (freehandLocked) "单指画线 · 双指缩放" else "自由拖动视野"
             EditMode.GPX -> "GPX 轨迹 · ${densePoints.size} 点"
         }
-        status.text = if (densePoints.size < 2 && mode != EditMode.PRESET) "$base · 至少 2 点" else base
+        val label = if (densePoints.size < 2 && mode != EditMode.PRESET) "$base · 至少 2 点" else base
+        if (!label.contentEquals(status.text)) status.text = label
     }
 
     private fun updateSaveState() {
@@ -2169,89 +2204,92 @@ class RouteEditorActivity : AppCompatActivity() {
             !(mode == EditMode.PRESET && presetStage == PresetStage.ALIGN)
         btnSave.isEnabled = valid
         btnSave.alpha = if (valid) 1f else 0.45f
-        btnSave.text = when {
+        val label = when {
             valid -> "保存路线"
             mode == EditMode.PRESET && presetStage == PresetStage.ALIGN -> "锁定后可保存"
             else -> "至少 2 点"
         }
+        if (!label.contentEquals(btnSave.text)) btnSave.text = label
         btnPreview.isEnabled = densePoints.size >= 3
         btnPreview.alpha = if (densePoints.size >= 3) 1f else 0.45f
     }
 
     private fun renderOverlays() {
         if (previewMarker != null || previewJob != null) stopPreview()
-        runCatching { baiduMap.clear() }
-        mainPolyline = null
-        freehandPolyline = null
-        previewMarker = null
-        anchorMarkers.clear()
-        distanceMarkers.clear()
-        when (mode) {
-            EditMode.PRESET -> {
-                if (presetStage == PresetStage.LOCKED) mainPolyline = drawPolyline(densePoints)
+        syncMarkers(if (mode == EditMode.TRACK) anchors else emptyList())
+        val display = when {
+            mode == EditMode.PRESET && presetStage == PresetStage.ALIGN -> emptyList()
+            else -> densePoints
+        }
+        showTrail(display)
+    }
+
+    private fun showTrail(points: List<Wgs>) {
+        trailJob?.cancel()
+        trailJob = null
+        if (points.size < 2) {
+            mainPolyline?.remove()
+            mainPolyline = null
+            return
+        }
+        if (points.size > 2048) {
+            trailJob = lifecycleScope.launch {
+                val converted = withContext(Dispatchers.Default) {
+                    RouteDisplay.vertices(points).map { toBd(it) }
+                }
+                applyTrail(converted)
             }
-            EditMode.TRACK -> {
-                drawAnchorMarkers()
-                drawDistanceLabels()
-                mainPolyline = drawPolyline(densePoints)
-            }
-            EditMode.FREE -> {
-                val raw = combinedFreehand()
-                val display = if (currentStroke.isNotEmpty() || densePoints.isEmpty()) raw else densePoints
-                freehandPolyline = if (display.size >= 2) drawPolyline(display) else null
-            }
-            EditMode.GPX -> mainPolyline = drawPolyline(densePoints)
+        } else {
+            applyTrail(RouteDisplay.vertices(points).map { toBd(it) })
         }
     }
 
-    private fun drawPolyline(points: List<Wgs>): FiberTrail? {
-        if (points.size < 2) return null
-        return FiberTrail.create(
-            baiduMap, points.map { toBd(it) },
-            resources.displayMetrics.density,
-            ThemeHelper.isDark(this)
+    private fun applyTrail(bdPoints: List<BdLatLng>) {
+        if (mainPolyline?.update(bdPoints) == true) return
+        mainPolyline?.remove()
+        mainPolyline = FiberTrail.create(
+            baiduMap, bdPoints, resources.displayMetrics.density, ThemeHelper.isDark(this)
         )
     }
 
-    private fun drawAnchorMarkers() {
-        anchors.forEachIndexed { index, wgs ->
-            val marker = runCatching {
-                baiduMap.addOverlay(
-                    MarkerOptions()
-                        .position(toBd(wgs))
-                        .icon(numberedIcon(index + 1))
-                        .anchor(0.5f, 0.5f)
-                        .draggable(true)
-                        .title("anchor:$index")
-                        .zIndex(30)
-                ) as? Marker
-            }.getOrNull() ?: return@forEachIndexed
-            anchorMarkers.add(marker)
-        }
-    }
-
-    private fun drawDistanceLabels() {
-        if (anchors.size < 2) return
-        val segments = ArrayList<Pair<Wgs, Wgs>>()
-        for (i in 0 until anchors.size - 1) segments.add(anchors[i] to anchors[i + 1])
-        if (autoCloseLoop && anchors.size >= 3) segments.add(anchors.last() to anchors.first())
-        segments.forEachIndexed { index, (a, b) ->
+    /** 索引也是图标编号。增删节点时只替换有变化的点、邻接边和闭合边。 */
+    private fun syncMarkers(points: List<Wgs>) {
+        val closed = autoCloseLoop && points.size >= 3
+        for (index in 0 until max(points.size, renderedAnchors.size)) {
+            val a = points.getOrNull(index)
+            val old = renderedAnchors.getOrNull(index)
+            if (a != old || index !in anchorMarkers) {
+                anchorMarkers.remove(index)?.remove()
+                if (a != null) {
+                    val marker = runCatching {
+                        baiduMap.addOverlay(
+                            MarkerOptions().position(toBd(a)).icon(numberedIcon(index + 1))
+                                .anchor(0.5f, 0.5f).draggable(true).title("anchor:$index").zIndex(30)
+                        ) as? Marker
+                    }.getOrNull()
+                    if (marker != null) anchorMarkers[index] = marker
+                }
+            }
+            val b = points.getOrNull(index + 1) ?: points.firstOrNull()?.takeIf { closed }
+            val oldEnd = renderedAnchors.getOrNull(index + 1)
+                ?: renderedAnchors.firstOrNull()?.takeIf { renderedClosed }
+            if (a == old && b == oldEnd && index in distanceMarkers) continue
+            distanceMarkers.remove(index)?.remove()
+            if (a == null || b == null) continue
             val meters = TrackMathUtils.distanceMeters(a, b)
-            if (meters < 1.0) return@forEachIndexed
+            if (meters < 1.0) continue
             val mid = Wgs((a.lat + b.lat) / 2.0, (a.lng + b.lng) / 2.0)
             val label = String.format(Locale.US, "%.0fm", meters)
             val marker = runCatching {
                 baiduMap.addOverlay(
-                    MarkerOptions()
-                        .position(toBd(mid))
-                        .icon(distanceIcon(label))
-                        .anchor(0.5f, 0.5f)
-                        .title("dist:$index")
-                        .zIndex(20)
+                    MarkerOptions().position(toBd(mid)).icon(distanceIcon(label))
+                        .anchor(0.5f, 0.5f).title("dist:$index").zIndex(20)
                 ) as? Marker
-            }.getOrNull() ?: return@forEachIndexed
-            distanceMarkers.add(marker)
+            }.getOrNull()
+            if (marker != null) distanceMarkers[index] = marker
         }
+        renderedAnchors = points.toList()
+        renderedClosed = closed
     }
 
     private fun numberedIcon(number: Int): BitmapDescriptor = numberIconCache.getOrPut(number) {
@@ -2319,7 +2357,29 @@ class RouteEditorActivity : AppCompatActivity() {
                 updateStatusText()
                 return@launch
             }
-            centerOn(Wgs(loc.latitude, loc.longitude))
+            val point = Wgs(loc.latitude, loc.longitude)
+            if (auto && BuildConfig.LAB_EDITION) {
+                val handled = runCatching {
+                    val cls = Class.forName("com.zcshou.gogogo.lab.LabMapCenter")
+                    val method = cls.getMethod(
+                        "resolveAutoCenter",
+                        Context::class.java,
+                        Double::class.javaPrimitiveType,
+                        Double::class.javaPrimitiveType,
+                        java.util.function.Consumer::class.java,
+                    )
+                    val callback = java.util.function.Consumer<DoubleArray> { arr ->
+                        if (!isFinishing && !isDestroyed) {
+                            centerOn(Wgs(arr[0], arr[1]))
+                            updateCrosshair()
+                            updateStatusText()
+                        }
+                    }
+                    method.invoke(null, this, point.lat, point.lng, callback)
+                }.getOrNull() as? Boolean ?: false
+                if (handled) return@launch
+            }
+            centerOn(point)
             updateCrosshair()
             updateStatusText()
             if (!auto) toast("已定位到当前真实位置")
@@ -2327,8 +2387,11 @@ class RouteEditorActivity : AppCompatActivity() {
     }
 
     private fun centerOn(point: Wgs) {
+        val (safeLat, safeLng) = ChinaMapGuard.safeCenterOrFallback(point.lat, point.lng)
         runCatching {
-            baiduMap.setMapStatus(MapStatusUpdateFactory.newLatLngZoom(toBd(point), 18f))
+            baiduMap.setMapStatus(
+                MapStatusUpdateFactory.newLatLngZoom(toBd(Wgs(safeLat, safeLng)), 18f)
+            )
         }
     }
 
@@ -2528,8 +2591,7 @@ class RouteEditorActivity : AppCompatActivity() {
             anchors.addAll(readPoints(obj.optJSONArray("anchors")))
             freehandStrokes.clear()
             readStrokes(obj.optJSONArray("strokes")).forEach { freehandStrokes.add(it) }
-            currentStroke.clear()
-            lastStrokeEndScreen = null
+            discardStroke()
 
             updatePresetChip(presetId)
             updateModeUi()

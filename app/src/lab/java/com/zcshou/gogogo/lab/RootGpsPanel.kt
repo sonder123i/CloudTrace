@@ -30,6 +30,8 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import com.zcshou.gogogo.BuildConfig
 import com.zcshou.gogogo.R
+import com.zcshou.gogogo.lab.hook.LabGaitConfig
+import com.zcshou.gogogo.lab.hook.LabGaitState
 import com.zcshou.gogogo.run.diagnostics.InjectionJournal
 import com.zcshou.gogogo.run.diagnostics.LocationProbe
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +58,9 @@ class RootGpsPanel(context: Context, attrs: AttributeSet) :
     private val enhanceText = label("Root 增强（实验） · 可一键授权模拟定位；LSPosed 模块见下方说明。")
     private val grantButton = button("Root 一键授权模拟定位") { grantMockLocation() }
     private val lsposedButton = button("检查 LSPosed") { checkLsposed() }
+    private val gaitText = label("步频模拟：读取中…")
+    private val gaitButton = button("步频模拟：读取中…") { toggleGait() }
+    private val gaitCadenceButton = button("切换步频") { cycleGaitCadence() }
     private var rootResult = "未请求"
     private var window: GpsWindow? = null
     private var listener: LocationListener? = null
@@ -90,6 +95,10 @@ class RootGpsPanel(context: Context, attrs: AttributeSet) :
         addView(enhanceText)
         addView(grantButton)
         addView(lsposedButton)
+        addView(label("Lab · 步频模拟（校园跑）").apply { textSize = 18f })
+        addView(gaitText)
+        addView(gaitButton)
+        addView(gaitCadenceButton)
         addView(label("LSPosed 用法：安装 LSPosed → 启用「云迹 Lab」→ 作用域只勾选 运动世界校园 / 步道乐跑 → 重启目标应用。模块只对这两个应用生效。").apply { textSize = 12f })
         addView(button("打开一键乐跑向导") {
             context.startActivity(Intent(context, LabOnboardingActivity::class.java))
@@ -101,6 +110,7 @@ class RootGpsPanel(context: Context, attrs: AttributeSet) :
             share.text = "分享上次完整报告"
             share.visibility = VISIBLE
         }
+        refreshGait()
     }
 
     private fun label(value: String) = TextView(context).apply {
@@ -154,6 +164,56 @@ class RootGpsPanel(context: Context, attrs: AttributeSet) :
                 enhanceText.text = withContext(Dispatchers.IO) { RootEnhance.lsposedStatus() }
             } finally {
                 lsposedButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun refreshGait() {
+        val state = LabGaitConfig.read()
+        gaitButton.text = if (state.enabled) {
+            "步频模拟：开（${state.cadenceSpm} 步/分）"
+        } else {
+            "步频模拟：关"
+        }
+        gaitCadenceButton.text = "切换步频（当前 ${state.cadenceSpm} 步/分）"
+        gaitText.text = "开启后，运动世界校园 / 步道乐跑会收到设定步频的加速度波形与计步事件。修改后重启目标 App 生效。"
+    }
+
+    private fun toggleGait() {
+        val current = LabGaitConfig.read()
+        applyGait(current.copy(enabled = !current.enabled))
+    }
+
+    private fun cycleGaitCadence() {
+        val current = LabGaitConfig.read()
+        val options = listOf(170, 176, 180, 186)
+        val next = options.firstOrNull { it > current.cadenceSpm } ?: options.first()
+        applyGait(current.copy(cadenceSpm = next))
+    }
+
+    private fun applyGait(state: LabGaitState) {
+        val owner = findViewTreeLifecycleOwner() ?: return
+        owner.lifecycleScope.launch {
+            gaitButton.isEnabled = false
+            gaitCadenceButton.isEnabled = false
+            try {
+                val text = LabGaitConfig.serialize(state)
+                val escaped = text.replace("'", "'\\''")
+                val out = withContext(Dispatchers.IO) {
+                    RootEnhance.shell(
+                        "printf '$escaped' > ${LabGaitState.PATH}; " +
+                            "chmod 666 ${LabGaitState.PATH}"
+                    )
+                }
+                refreshGait()
+                gaitText.text = buildString {
+                    append("已写入 ${LabGaitState.PATH}")
+                    if (out.isNotBlank()) append("（$out）")
+                    append("\n重启目标 App 后生效。")
+                }
+            } finally {
+                gaitButton.isEnabled = true
+                gaitCadenceButton.isEnabled = true
             }
         }
     }

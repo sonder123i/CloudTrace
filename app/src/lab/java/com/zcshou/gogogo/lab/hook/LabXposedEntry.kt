@@ -51,6 +51,9 @@ class LabXposedEntry : IXposedHookLoadPackage {
             hookProviderEnabled()
             hookGnssCallbacks()
             hookNmeaListeners()
+            if (lpparam.processName == lpparam.packageName) {
+                LabSensorHook.install(lpparam.classLoader)
+            }
             XposedBridge.log("CloudTraceLab hook loaded: ${lpparam.packageName}")
         } catch (t: Throwable) {
             XposedBridge.log("CloudTraceLab hook error: $t")

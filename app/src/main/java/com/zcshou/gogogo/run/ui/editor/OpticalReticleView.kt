@@ -32,24 +32,25 @@ class OpticalReticleView @JvmOverloads constructor(
     attrs: AttributeSet? = null
 ) : View(context, attrs) {
 
-    var showTrack = false
+    private val track = Path()
+    private var templatePoints: List<Pair<Double, Double>> = emptyList()
+    private var rotationDeg = 0.0
+    private var scale = 0f
+    private var extent = 0f
 
-    var templatePoints: List<Pair<Double, Double>> = emptyList()
-
-    /** 旋转角（度，0 = 正南北）。赋值时检测合焦。 */
-    var rotationDeg: Double = 0.0
-        set(value) {
-            field = value
-            checkFocus(value)
-        }
-
-    var metersScale = 1.0
-    var pxPerMeter = 1f
-    var offsetX = 0f
-    var offsetY = 0f
+    /** 模板点由 TrackTemplates 缓存。平移不改变比例时，复用整张准星。 */
+    fun setTrack(points: List<Pair<Double, Double>>, angle: Double, pixelsPerUnit: Float) {
+        if (points === templatePoints && rotationDeg == angle && scale == pixelsPerUnit) return
+        if (points !== templatePoints || rotationDeg != angle) checkFocus(angle)
+        templatePoints = points
+        rotationDeg = angle
+        scale = pixelsPerUnit
+        rebuildTrack()
+        invalidate()
+    }
 
     private val density = resources.displayMetrics.density
-    private val dp = { v: Float -> v * density }
+    private fun dp(v: Float) = v * density
 
     private val accent = context.getColor(R.color.pf_volt)
     private val accentSoft = context.getColor(R.color.pf_cyan)
@@ -129,13 +130,18 @@ class OpticalReticleView @JvmOverloads constructor(
     private var flashAnimator: ValueAnimator? = null
     private var lastFocusKey: Int = Int.MIN_VALUE
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) trackPaint.shader = FiberStyle.linear(context, w, h)
+        rebuildTrack()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f
 
-        val trackRadius = trackExtentPx()
-        val ringRadius = max(dp(120f), trackRadius + dp(26f))
+        val ringRadius = max(dp(120f), extent + dp(26f))
 
         drawTickRing(canvas, cx, cy, ringRadius)
         drawCornerFrame(canvas, cx, cy, ringRadius)
@@ -145,9 +151,9 @@ class OpticalReticleView @JvmOverloads constructor(
             canvas.drawCircle(cx, cy, ringRadius, flashPaint)
         }
 
-        if (!showTrack || templatePoints.size < 3 || pxPerMeter <= 0.001f) return
-        // 光纤渐变核心线：中心近白、边缘泛冰青
-        drawTrack(canvas, cx, cy)
+        canvas.drawPath(track, fillPaint)
+        canvas.drawPath(track, glowPaint)
+        canvas.drawPath(track, trackPaint)
     }
 
     // ---------------------------------------------------------------- 刻度环
@@ -184,33 +190,33 @@ class OpticalReticleView @JvmOverloads constructor(
         paint.alpha = originalAlpha
     }
 
+    private val tickX = FloatArray(72) { sin(Math.toRadians(it * 5.0)).toFloat() }
+    private val tickY = FloatArray(72) { -cos(Math.toRadians(it * 5.0)).toFloat() }
+    private val ticks = FloatArray(72 * 4)
+
     private fun drawTickRing(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
         canvas.drawCircle(cx, cy, radius, ringPaint)
 
-        for (deg in 0 until 360 step 5) {
-            val rad = Math.toRadians(deg.toDouble())
-            val dirX = sin(rad).toFloat()
-            val dirY = -cos(rad).toFloat()
-            val cardinal = deg % 90 == 0
-            val major = deg % 45 == 0
-            val len = when {
-                cardinal -> dp(14f)
-                major -> dp(9f)
-                else -> dp(4.5f)
+        // 64 个小刻度、4 个斜向大刻度、4 个正向刻度，按画笔批量提交。
+        var minor = 0
+        var major = 64 * 4
+        var cardinal = 68 * 4
+        for (i in tickX.indices) {
+            val index: Int
+            val len: Float
+            when {
+                i % 18 == 0 -> { index = cardinal; cardinal += 4; len = dp(14f) }
+                i % 9 == 0 -> { index = major; major += 4; len = dp(9f) }
+                else -> { index = minor; minor += 4; len = dp(4.5f) }
             }
-            val paint = when {
-                cardinal -> cardinalPaint
-                major -> tickPaint
-                else -> ringPaint
-            }
-            canvas.drawLine(
-                cx + dirX * radius,
-                cy + dirY * radius,
-                cx + dirX * (radius - len),
-                cy + dirY * (radius - len),
-                paint
-            )
+            ticks[index] = cx + tickX[i] * radius
+            ticks[index + 1] = cy + tickY[i] * radius
+            ticks[index + 2] = cx + tickX[i] * (radius - len)
+            ticks[index + 3] = cy + tickY[i] * (radius - len)
         }
+        canvas.drawLines(ticks, 0, 64 * 4, ringPaint)
+        canvas.drawLines(ticks, 64 * 4, 4 * 4, tickPaint)
+        canvas.drawLines(ticks, 68 * 4, 4 * 4, cardinalPaint)
 
         // 当前角度游标
         val rad = Math.toRadians(rotationDeg)
@@ -244,51 +250,27 @@ class OpticalReticleView @JvmOverloads constructor(
 
     // ---------------------------------------------------------------- 光纤跑道
 
-    private fun drawTrack(canvas: Canvas, cx: Float, cy: Float) {
+    private fun rebuildTrack() {
+        track.rewind()
+        extent = 0f
+        if (templatePoints.size < 3 || scale <= 0f) return
+        val cx = width / 2f
+        val cy = height / 2f
         val rad = Math.toRadians(rotationDeg)
         val cosR = cos(rad).toFloat()
         val sinR = sin(rad).toFloat()
-        val scale = (metersScale * pxPerMeter).toFloat()
-
-        val path = Path()
-        val fill = Path()
-        var first = true
-        templatePoints.forEach { (x, y) ->
+        var radiusSquared = 0f
+        templatePoints.forEachIndexed { index, (x, y) ->
             val mx = (x * scale).toFloat()
             val my = (y * scale).toFloat()
+            radiusSquared = max(radiusSquared, mx * mx + my * my)
             val east = mx * cosR + my * sinR
             val north = -mx * sinR + my * cosR
-            val px = cx + offsetX + east
-            val py = cy + offsetY - north
-            if (first) {
-                path.moveTo(px, py)
-                fill.moveTo(px, py)
-                first = false
-            } else {
-                path.lineTo(px, py)
-                fill.lineTo(px, py)
-            }
+            if (index == 0) track.moveTo(cx + east, cy - north)
+            else track.lineTo(cx + east, cy - north)
         }
-        path.close()
-        fill.close()
-        canvas.drawPath(fill, fillPaint)
-        canvas.drawPath(path, glowPaint)
-        trackPaint.shader = FiberStyle.linear(context, width, height)
-        canvas.drawPath(path, trackPaint)
-        trackPaint.shader = null
-    }
-
-    /** 跑道在屏幕上的最大半径，用于把刻度环撑到跑道外侧。 */
-    private fun trackExtentPx(): Float {
-        if (!showTrack || templatePoints.size < 3 || pxPerMeter <= 0.001f) return 0f
-        val scale = (metersScale * pxPerMeter).toFloat()
-        var maxExtent = 0f
-        templatePoints.forEach { (x, y) ->
-            val px = (x * scale).toFloat()
-            val py = (y * scale).toFloat()
-            maxExtent = max(maxExtent, kotlin.math.hypot(px, py))
-        }
-        return maxExtent
+        track.close()
+        extent = kotlin.math.sqrt(radiusSquared)
     }
 
     // ---------------------------------------------------------------- 合焦反馈

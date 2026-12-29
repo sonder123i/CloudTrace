@@ -908,9 +908,14 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
             toast("尚未获得当前位置")
             return
         }
+        if (!com.zcshou.gogogo.run.ui.theme.ChinaMapGuard.isInsideChina(position.lat, position.lng)) {
+            toast("当前位置不在国内，无法打开地图选点")
+            return
+        }
         val view = layoutInflater.inflate(R.layout.dialog_detour_map, null)
         val mapView = view.findViewById<com.baidu.mapapi.map.MapView>(R.id.detourMap)
         val map = mapView.map
+        com.zcshou.gogogo.run.ui.theme.ChinaMapGuard.apply(map)
         com.zcshou.gogogo.run.ui.theme.MapStyleHelper.applyForTheme(mapView)
         map.setOnMapLoadedCallback {
             com.zcshou.gogogo.run.ui.theme.MapStyleHelper.applyForTheme(mapView)

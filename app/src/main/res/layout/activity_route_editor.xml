@@ -11,6 +11,12 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
+    <com.zcshou.gogogo.run.ui.editor.StrokePreviewView
+        android:id="@+id/strokePreview"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
     <com.zcshou.gogogo.run.ui.editor.OpticalReticleView
         android:id="@+id/opticalReticle"
         android:layout_width="match_parent"
@@ -80,7 +86,7 @@
             android:layout_height="30dp"
             android:gravity="center"
             android:text="标准"
-            android:textColor="@color/pf_text_secondary"
+            android:textColor="@color/dr_glass_label"
             android:textSize="10sp" />
 
         <TextView
@@ -89,7 +95,7 @@
             android:layout_height="30dp"
             android:gravity="center"
             android:text="卫星"
-            android:textColor="@color/pf_text_secondary"
+            android:textColor="@color/dr_glass_label"
             android:textSize="10sp" />
     </LinearLayout>
 
@@ -149,7 +155,7 @@
                 android:paddingEnd="14dp"
                 android:singleLine="true"
                 android:textColor="@color/pf_text_primary"
-                android:textColorHint="@color/pf_text_secondary"
+                android:textColorHint="@color/dr_glass_label"
                 android:textSize="13sp" />
 
             <TextView
@@ -208,10 +214,10 @@
                     android:background="@android:color/transparent"
                     android:drawableStart="@drawable/ic_stadium"
                     android:drawablePadding="4dp"
-                    android:drawableTint="@color/pf_text_secondary"
+                    android:drawableTint="@color/dr_glass_label"
                     android:gravity="center"
                     android:text="操场套模"
-                    android:textColor="@color/pf_text_secondary"
+                    android:textColor="@color/dr_glass_label"
                     android:textSize="12sp" />
 
                 <TextView
@@ -223,10 +229,10 @@
                     android:background="@android:color/transparent"
                     android:drawableStart="@drawable/ic_location_line"
                     android:drawablePadding="4dp"
-                    android:drawableTint="@color/pf_text_secondary"
+                    android:drawableTint="@color/dr_glass_label"
                     android:gravity="center"
                     android:text="逐点连线"
-                    android:textColor="@color/pf_text_secondary"
+                    android:textColor="@color/dr_glass_label"
                     android:textSize="12sp" />
 
                 <TextView
@@ -238,10 +244,10 @@
                     android:background="@android:color/transparent"
                     android:drawableStart="@drawable/ic_pencil"
                     android:drawablePadding="4dp"
-                    android:drawableTint="@color/pf_text_secondary"
+                    android:drawableTint="@color/dr_glass_label"
                     android:gravity="center"
                     android:text="自由手绘"
-                    android:textColor="@color/pf_text_secondary"
+                    android:textColor="@color/dr_glass_label"
                     android:textSize="12sp" />
 
                 <TextView
@@ -268,7 +274,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="拖动地图对准操场中心，选尺寸后锁定微调"
-            android:textColor="@color/pf_text_secondary"
+            android:textColor="@color/dr_glass_label"
             android:textSize="11sp" />
 
         <HorizontalScrollView
@@ -381,7 +387,7 @@
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="自动贴合真实步道 / 公路"
-                android:textColor="@color/pf_text_secondary"
+                android:textColor="@color/dr_glass_label"
                 android:textSize="11sp" />
 
             <Switch
@@ -400,7 +406,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:text="支持 trkpt / rtept，WGS-84"
-            android:textColor="@color/pf_text_secondary"
+            android:textColor="@color/dr_glass_label"
             android:textSize="11sp"
             android:visibility="gone" />
         </LinearLayout>
@@ -461,7 +467,7 @@
                 android:gravity="end"
                 android:maxLines="2"
                 android:text="拖动地图对准操场"
-                android:textColor="@color/pf_text_secondary"
+                android:textColor="@color/dr_glass_label"
                 android:textSize="11sp" />
         </LinearLayout>
 
@@ -482,7 +488,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="周长"
-                    android:textColor="@color/pf_text_secondary"
+                    android:textColor="@color/dr_glass_label"
                     android:textSize="11sp" />
 
                 <com.zcshou.gogogo.run.ui.widget.VernierSeekBar
@@ -517,15 +523,12 @@
                 app:iconPadding="8dp" />
         </LinearLayout>
 
-        <com.zcshou.gogogo.run.ui.glass.LiquidGlassContainer
+        <FrameLayout
             android:id="@+id/panelPresetLocked"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:visibility="gone"
-            app:lgBevelWidth="6dp"
-            app:lgCaustics="true"
-            app:lgCornerRadius="18dp">
+            android:visibility="gone">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -543,7 +546,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="微调 1m"
-                    android:textColor="@color/pf_text_secondary"
+                    android:textColor="@color/dr_glass_label"
                     android:textSize="11sp"
                     android:textStyle="bold" />
 
@@ -664,7 +667,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="周长"
-                    android:textColor="@color/pf_text_secondary"
+                    android:textColor="@color/dr_glass_label"
                     android:textSize="11sp" />
 
                 <com.zcshou.gogogo.run.ui.widget.VernierSeekBar
@@ -686,7 +689,7 @@
                     android:textSize="11sp" />
             </LinearLayout>
             </LinearLayout>
-        </com.zcshou.gogogo.run.ui.glass.LiquidGlassContainer>
+        </FrameLayout>
 
         <LinearLayout
             android:id="@+id/dockActionRow"

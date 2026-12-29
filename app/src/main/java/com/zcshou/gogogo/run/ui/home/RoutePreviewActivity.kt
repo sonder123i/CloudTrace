@@ -18,7 +18,6 @@ import com.baidu.mapapi.map.MarkerOptions
 import com.baidu.mapapi.map.TextureMapView
 import com.baidu.mapapi.model.LatLng
 import com.baidu.mapapi.model.LatLngBounds
-import com.example.liquidglass.LiquidGlassView
 import com.zcshou.gogogo.R
 import com.zcshou.gogogo.run.data.db.RunRouteEntity
 import com.zcshou.gogogo.run.data.repository.RunRepository
@@ -30,9 +29,10 @@ import com.zcshou.gogogo.run.ui.editor.RouteSources
 import com.zcshou.gogogo.run.ui.glass.DeepRunGlassManager
 import com.zcshou.gogogo.run.ui.glass.GlassRenderGate
 import com.zcshou.gogogo.run.ui.glass.MapBackdropCapture
-import com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning
+import com.zcshou.gogogo.run.ui.glass.GlassSurface
 import com.zcshou.gogogo.run.ui.overlay.FiberPositionDot
 import com.zcshou.gogogo.run.ui.overlay.FiberTrail
+import com.zcshou.gogogo.run.ui.theme.ChinaMapGuard
 import com.zcshou.gogogo.run.ui.theme.MapStyleHelper
 import com.zcshou.gogogo.run.ui.theme.ThemeHelper
 import kotlinx.coroutines.Job
@@ -75,6 +75,7 @@ class RoutePreviewActivity : AppCompatActivity() {
 
         mapView = findViewById(R.id.previewMap)
         mapView.showZoomControls(false)
+        ChinaMapGuard.apply(mapView.map)
         MapStyleHelper.applyForTheme(mapView)
         applyInsets()
         bindGlassPanels()
@@ -205,13 +206,8 @@ class RoutePreviewActivity : AppCompatActivity() {
      * 与建圈器、自由漫游共用同一套捕获（同帧只截一次地图）与刷新闸门。
      */
     private fun bindGlassPanels() {
-        listOf(R.id.previewTopBar, R.id.previewStats).forEach { id ->
-            (findViewById<View>(id) as? LiquidGlassView)?.apply {
-                MapBackdropCapture.bind(this, mapView)
-                GlassRenderGate.registerMapPanel(this)
-                OpticalGlassTuning.applyMapPanel(this)
-            }
-        }
+        GlassRenderGate.registerMapPanel(findViewById(R.id.previewTopBar), mapView, GlassSurface.TOOLBAR)
+        GlassRenderGate.registerMapPanel(findViewById(R.id.previewStats), mapView, GlassSurface.CONSOLE)
         // 预览页也能拖动/缩放地图：只重绘这两块面板，相机静止 180ms 后归零
         runCatching {
             mapView.map.setOnMapStatusChangeListener(object : BaiduMap.OnMapStatusChangeListener {
@@ -260,8 +256,17 @@ class RoutePreviewActivity : AppCompatActivity() {
             return
         }
 
-        // WGS-84 → BD-09，与建圈器同一套坐标与线型
-        val bdPoints = points.map {
+        val chinaPoints = ChinaMapGuard.filterChinaPoints(points)
+        if (chinaPoints.size < 2) {
+            com.zcshou.gogogo.run.ui.glass.GlassFeedback.toast(
+                this,
+                "该路线国内有效轨迹点不足，无法预览"
+            )
+            return
+        }
+
+        // WGS-84 → BD-09，与建圈器同一套坐标与线型（已过滤 (0, 0) 与境外脏点）
+        val bdPoints = chinaPoints.map {
             val bd = CoordTransformUtil.wgs84ToBd09(it.lat, it.lng)
             LatLng(bd.lat, bd.lng)
         }
@@ -279,7 +284,7 @@ class RoutePreviewActivity : AppCompatActivity() {
             )
         }
 
-        // 等地图 View 完成测量后再按边界缩放，留出上下玻璃信息条的安全区
+        // 等地图 View 完成测量后再按国内有效点边界缩放，留出上下玻璃信息条的安全区
         mapView.post {
             if (isFinishing || isDestroyed) return@post
             runCatching {

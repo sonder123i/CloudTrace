@@ -123,7 +123,7 @@
     </FrameLayout>
 
     <!-- 滚动最小化胶囊：只显示当前 Tab，点击展开；外壳同样走真实液态玻璃 -->
-    <com.example.liquidglass.LiquidGlassView
+    <com.zcshou.gogogo.run.ui.glass.CausticGlassView
         android:id="@+id/navMiniGlass"
         android:layout_width="wrap_content"
         android:layout_height="48dp"
@@ -153,5 +153,5 @@
             android:textColor="@color/pf_volt"
             android:textSize="12sp"
             android:textStyle="bold" />
-    </com.example.liquidglass.LiquidGlassView>
+    </com.zcshou.gogogo.run.ui.glass.CausticGlassView>
 </FrameLayout>

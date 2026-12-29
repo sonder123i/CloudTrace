@@ -75,8 +75,8 @@ android {
         applicationId "com.zcshou.gogogo"
         minSdkVersion 27
         targetSdkVersion 34
-        versionCode 1146
-        versionName '1.14.6' // https://semver.org/lang/zh-CN/
+        versionCode 1147
+        versionName '1.14.7' // https://semver.org/lang/zh-CN/
         buildConfigField "String", "UPDATE_MANIFEST_URL", buildConfigString(updateManifestUrl)
         buildConfigField "String", "UPDATE_BACKUP_URL", buildConfigString(updateBackupUrl)
         buildConfigField "String", "UPDATE_ALLOWED_HOSTS", buildConfigString(updateAllowedHosts)
@@ -101,8 +101,8 @@ android {
         lab {
             dimension 'edition'
             applicationIdSuffix '.lab'
-            versionCode 7
-            versionName '0.5.1'
+            versionCode 9
+            versionName '0.5.3'
             buildConfigField 'String', 'UPDATE_CHANNEL', '"lab"'
             buildConfigField 'boolean', 'LAB_EDITION', 'true'
             buildConfigField 'String', 'UPDATE_MANIFEST_URL', buildConfigString(updateValue(

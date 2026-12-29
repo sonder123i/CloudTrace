@@ -104,7 +104,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:fontFeatureSettings="tnum"
-                android:textColor="@color/pf_text_secondary"
+                android:textColor="@color/dr_glass_label"
                 android:textSize="12sp" />
         </LinearLayout>
     </com.zcshou.gogogo.run.ui.glass.CausticGlassView>
@@ -153,7 +153,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="单圈"
-                        android:textColor="@color/pf_text_secondary"
+                        android:textColor="@color/dr_glass_label"
                         android:textSize="10sp" />
 
                     <TextView
@@ -177,7 +177,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="轨迹点"
-                        android:textColor="@color/pf_text_secondary"
+                        android:textColor="@color/dr_glass_label"
                         android:textSize="10sp" />
 
                     <TextView
@@ -201,7 +201,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="来源"
-                        android:textColor="@color/pf_text_secondary"
+                        android:textColor="@color/dr_glass_label"
                         android:textSize="10sp" />
 
                     <TextView

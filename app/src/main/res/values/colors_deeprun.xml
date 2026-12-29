@@ -124,6 +124,7 @@
     <color name="dr_text_float_shadow">#1A000000</color>
 
     <!-- 未选中 Tab：比 pf_text_secondary 更深，保证浅色玻璃上可读 -->
+    <color name="dr_glass_label">#353D50</color>
     <color name="dr_text_unselected">#5C5C61</color>
 
     <!-- V6.0 导航光学玻璃底色（alpha 即染色强度）。

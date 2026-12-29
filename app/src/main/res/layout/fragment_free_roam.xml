@@ -62,7 +62,7 @@
                 android:layout_height="18dp"
                 android:contentDescription="搜索"
                 android:src="@drawable/ic_search_line"
-                app:tint="@color/pf_text_secondary" />
+                app:tint="@color/dr_glass_label" />
 
             <EditText
                 android:id="@+id/roamSearchInput"
@@ -79,7 +79,7 @@
                 android:paddingStart="0dp"
                 android:paddingEnd="4dp"
                 android:textColor="@color/pf_text_primary"
-                android:textColorHint="@color/pf_text_secondary"
+                android:textColorHint="@color/dr_glass_label"
                 android:textSize="14sp" />
 
             <TextView
@@ -211,7 +211,7 @@
             android:layout_height="wrap_content"
             android:background="@null"
             android:text="点按地图落点 · 显示悬浮摇杆"
-            android:textColor="@color/pf_text_secondary"
+            android:textColor="@color/dr_glass_label"
             android:textSize="11sp" />
     </LinearLayout>
 
@@ -341,7 +341,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="6dp"
                     android:text="实时遥测"
-                    android:textColor="@color/pf_text_secondary"
+                    android:textColor="@color/dr_glass_label"
                     android:textSize="10sp" />
 
                 <ImageView
@@ -352,7 +352,7 @@
                     android:contentDescription="收起控制台"
                     android:padding="8dp"
                     android:src="@drawable/ic_xmark"
-                    app:tint="@color/pf_text_secondary" />
+                    app:tint="@color/dr_glass_label" />
             </LinearLayout>
 
             <TextView
@@ -366,7 +366,7 @@
                 android:paddingEnd="1dp"
                 android:singleLine="true"
                 android:text="WGS --, -- · 漫游 0 m · 00:00 · 海拔 50 m · 未接管"
-                android:textColor="@color/pf_text_secondary"
+                android:textColor="@color/dr_glass_label"
                 android:textSize="11sp" />
 
             <HorizontalScrollView

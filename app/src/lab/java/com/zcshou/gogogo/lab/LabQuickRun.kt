@@ -58,7 +58,8 @@ internal object LabQuickRun {
         val routes = repo.observeRoutes().first()
         routes.firstOrNull { it.isPinned }?.let { return it }
         routes.firstOrNull()?.let { return it }
-        val center = lastCenter(context) ?: return null
+        val device = lastCenter(context) ?: return null
+        val center = LabMapCenter.safeCenter(context, device)
         val (json, length) = TrackFactory.denseJson(center)
         val id = repo.saveRoute(
             RunRouteEntity(

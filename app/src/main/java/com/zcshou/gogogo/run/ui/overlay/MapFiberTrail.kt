@@ -24,16 +24,19 @@ import com.zcshou.gogogo.run.ui.theme.ThemeHelper
 class FiberTrail private constructor(
     private val glow: Polyline,
     private val core: Polyline,
-    private val isDark: Boolean
+    private val isDark: Boolean,
+    private var colorCount: Int
 ) {
-    fun update(points: List<LatLng>) {
+    fun update(points: List<LatLng>): Boolean =
         runCatching {
             glow.points = points
             core.points = points
-            // colorsValues 的数量必须与点数一致，尾迹增长时同步重建分段渐变
-            core.setColorList(fiberColors(points.size, isDark).toIntArray())
-        }
-    }
+            // 平移、缩放、旋转同一模板时，渐变只取决于点数。
+            if (colorCount != points.size) {
+                core.setColorList(fiberColors(points.size, isDark).toIntArray())
+                colorCount = points.size
+            }
+        }.isSuccess
 
     fun remove() {
         runCatching { glow.remove() }
@@ -55,17 +58,19 @@ class FiberTrail private constructor(
                         .width((9f * density).toInt())
                         .color(if (isDark) 0x26000000.toInt() else 0x261D1D1F.toInt())
                 ) as? Polyline ?: return null
-                val core = map.addOverlay(
-                    PolylineOptions()
-                        .points(points)
-                        .width((1.5f * density).toInt())
-                        .colorsValues(fiberColors(points.size, isDark))
-                ) as? Polyline
+                val core = runCatching {
+                    map.addOverlay(
+                        PolylineOptions()
+                            .points(points)
+                            .width((1.5f * density).toInt())
+                            .colorsValues(fiberColors(points.size, isDark))
+                    ) as? Polyline
+                }.getOrNull()
                 if (core == null) {
                     runCatching { glow.remove() }
                     return null
                 }
-                FiberTrail(glow, core, isDark)
+                FiberTrail(glow, core, isDark, points.size)
             }.getOrNull()
         }
 

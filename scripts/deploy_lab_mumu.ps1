@@ -1,4 +1,4 @@
-#Requires -Version 5.1
+﻿#Requires -Version 5.1
 <#
 .SYNOPSIS
   云迹 Lab · MuMu 一键部署：装好 Lab、Zygisk Next、LSPosed，启用模块并勾选作用域。
@@ -12,7 +12,7 @@
 #>
 param(
     [int]$Instance = 0,
-    [string]$Apk = (Join-Path $PSScriptRoot '..\CloudTrace_Lab_0.5.0_arm64.apk'),
+    [string]$Apk = (Join-Path $PSScriptRoot '..\CloudTrace_Lab_0.5.3_arm64.apk'),
     [string]$MuMuManager = 'E:\Program Files\Netease\MuMu\nx_main\MuMuManager.exe',
     [string]$Adb = 'E:\AndroidSdk\platform-tools\adb.exe',
     [string]$Scope = 'com.zjwh.android_wh_physicalfitness,com.lptiyu.tanke',

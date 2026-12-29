@@ -36,7 +36,10 @@ import com.baidu.mapapi.model.LatLng as BdLatLng
 import com.baidu.mapapi.search.sug.SuggestionSearch
 import com.baidu.mapapi.search.sug.SuggestionSearchOption
 import com.google.android.material.button.MaterialButton
+import com.zcshou.gogogo.BuildConfig
 import com.zcshou.gogogo.R
+import com.zcshou.gogogo.run.ui.glass.GlassSurface
+import com.zcshou.gogogo.run.ui.glass.GlassRenderGate
 import com.zcshou.gogogo.mascot.MapMascotOverlayView
 import com.zcshou.gogogo.mascot.MascotDialogueEngine
 import com.zcshou.gogogo.mascot.MascotPrefs
@@ -57,6 +60,7 @@ import com.zcshou.gogogo.run.ui.glass.GlassDialogs
 import com.zcshou.gogogo.run.ui.overlay.FiberPositionDot
 import com.zcshou.gogogo.run.ui.overlay.FiberTargetPin
 import com.zcshou.gogogo.run.ui.overlay.FiberTrail
+import com.zcshou.gogogo.run.ui.theme.ChinaMapGuard
 import com.zcshou.gogogo.run.ui.theme.MapStyleHelper
 import com.zcshou.gogogo.run.ui.theme.ThemeHelper
 import kotlinx.coroutines.launch
@@ -140,10 +144,12 @@ class FreeRoamFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         mapView = view.findViewById(R.id.roamMap)
         baiduMap = mapView.map
+        ChinaMapGuard.apply(baiduMap)
         mapMascot = view.findViewById(R.id.mapMascot)
         MapStyleHelper.applyForTheme(mapView)
         // 地图引擎就绪后重套一次皮肤，确保深色模式不会残留亮白底图
         baiduMap.setOnMapLoadedCallback {
+            ChinaMapGuard.apply(baiduMap)
             applyRoamLayer(mapLayer)
             repositionMapAttribution()
         }
@@ -159,24 +165,13 @@ class FreeRoamFragment : Fragment() {
         followChip = view.findViewById(R.id.btnFollow)
         console = view.findViewById(R.id.roamConsole)
         consoleChip = view.findViewById(R.id.roamConsoleChip)
-        // 地图页三块光学玻璃共享同一次地图刷新节拍（见 GlassRenderGate）
-        // 背景改由 MapBackdropCapture 接管：同帧只截一次地图，并做去蓝校色
-        listOf(R.id.roamTopPanel, R.id.roamConsole, R.id.roamTargetBar).forEach { id ->
-            (view.findViewById<View>(id) as? com.example.liquidglass.LiquidGlassView)?.apply {
-                com.zcshou.gogogo.run.ui.glass.MapBackdropCapture.bind(this, mapView)
-                com.zcshou.gogogo.run.ui.glass.GlassRenderGate.registerMapPanel(this)
-                com.zcshou.gogogo.run.ui.glass.OpticalGlassTuning.applyMapPanel(this)
-            }
+        fun bindPanel(id: Int, surface: GlassSurface) {
+            GlassRenderGate.registerMapPanel(view.findViewById(id), mapView, surface)
         }
-        // 圆形定位按钮：小尺寸控件只对齐刷新节拍与折射参数，
-        // 不加地图染色（46dp 里再蒙一层雾会把十字准星泡糊）。
-        (view.findViewById<View>(R.id.btnLocateMe) as? com.example.liquidglass.LiquidGlassView)?.apply {
-            com.zcshou.gogogo.run.ui.glass.MapBackdropCapture.bind(this, mapView)
-            com.zcshou.gogogo.run.ui.glass.MapBackdropCapture.applyBlurProfile(this)
-            com.zcshou.gogogo.run.ui.glass.GlassRenderGate.registerMapPanel(this)
-            enablePressEffect = false
-            enableShadow = false
-        }
+        bindPanel(R.id.roamTopPanel, GlassSurface.TOOLBAR)
+        bindPanel(R.id.roamConsole, GlassSurface.CONSOLE)
+        bindPanel(R.id.roamTargetBar, GlassSurface.TOOLBAR)
+        bindPanel(R.id.btnLocateMe, GlassSurface.BUTTON)
         favScroll = view.findViewById(R.id.roamFavScroll)
         favRow = view.findViewById(R.id.roamFavRow)
         smoothSwitch = view.findViewById(R.id.switchSmoothWalk)
@@ -203,9 +198,12 @@ class FreeRoamFragment : Fragment() {
             override fun onMapLongClick(point: BdLatLng) = dropTarget(point)
         })
         baiduMap.setOnMapTouchListener { event ->
-            if (event.actionMasked == android.view.MotionEvent.ACTION_MOVE && followEnabled) {
-                followEnabled = false
-                updateFollowChip()
+            if (event.actionMasked == android.view.MotionEvent.ACTION_MOVE) {
+                centerRequestSeq++
+                if (followEnabled) {
+                    followEnabled = false
+                    updateFollowChip()
+                }
             }
         }
         baiduMap.setOnMapStatusChangeListener(object : BaiduMap.OnMapStatusChangeListener {
@@ -373,6 +371,7 @@ class FreeRoamFragment : Fragment() {
     }
 
     private fun followCamera(pos: TrackMathUtils.LatLng, force: Boolean = false) {
+        if (!ChinaMapGuard.isInsideChina(pos.lat, pos.lng)) return
         val now = SystemClock.elapsedRealtime()
         if (!force && now - lastFollowAt < 200) return
         lastFollowAt = now
@@ -591,11 +590,13 @@ class FreeRoamFragment : Fragment() {
                 if (!silent) toast("暂未获取到真实位置，请检查定位权限")
                 return@launch
             }
-            centerMap(loc.latitude, loc.longitude, 17.5f)
+            centerWithChinaGuard(loc.latitude, loc.longitude, 17.5f, silent = silent)
             if (loc.hasAltitude()) {
                 FreeRoamController.updateBaseAltitude(loc.altitude)
             }
-            if (!silent) toast("已定位到当前真实位置")
+            if (!silent && ChinaMapGuard.isInsideChina(loc.latitude, loc.longitude)) {
+                toast("已定位到当前真实位置")
+            }
         }
     }
 
@@ -848,6 +849,11 @@ class FreeRoamFragment : Fragment() {
                 .setTitle("选择地点")
                 .setItems(labels) { _, which ->
                     val pt = all[which].pt ?: return@setItems
+                    val wgs = CoordTransformUtil.bd09ToWgs84(pt.latitude, pt.longitude)
+                    if (!ChinaMapGuard.isInsideChina(wgs.lat, wgs.lng)) {
+                        toast("仅支持国内地点")
+                        return@setItems
+                    }
                     baiduMap.setMapStatus(MapStatusUpdateFactory.newLatLngZoom(pt, 17f))
                 }
                 .setNegativeButton("取消", null)
@@ -915,6 +921,10 @@ class FreeRoamFragment : Fragment() {
 
     /** 按 WGS-84 落点（内部唯一事实来源），地图侧再换算成 BD-09 渲染 */
     private fun dropTargetAtWgs(wgs: TrackMathUtils.LatLng, datum: Int) {
+        if (!ChinaMapGuard.isInsideChina(wgs.lat, wgs.lng)) {
+            toast("仅支持国内坐标预览")
+            return
+        }
         pendingTarget = wgs
         val bd = CoordTransformUtil.wgs84ToBd09(wgs.lat, wgs.lng)
         showTarget(BdLatLng(bd.lat, bd.lng), wgs.lat, wgs.lng)
@@ -979,13 +989,51 @@ class FreeRoamFragment : Fragment() {
 
     // ---------------- 地图绘制 ----------------
 
+    private var centerRequestSeq = 0
+
     private fun centerOnDevice() {
-        val real = lastDeviceLocation() ?: return
-        centerMap(real.first, real.second, 16f)
+        val real = lastDeviceLocation() ?: run {
+            centerMap(ChinaMapGuard.DEFAULT_LAT, ChinaMapGuard.DEFAULT_LNG, 14f)
+            return
+        }
+        centerWithChinaGuard(real.first, real.second, 16f, silent = true)
+    }
+
+    private fun centerWithChinaGuard(lat: Double, lng: Double, zoom: Float, silent: Boolean) {
+        val seq = ++centerRequestSeq
+        if (!ChinaMapGuard.isInsideChina(lat, lng)) {
+            centerMap(ChinaMapGuard.DEFAULT_LAT, ChinaMapGuard.DEFAULT_LNG, 14f)
+            if (!silent && isAdded) toast("当前定位不在国内，已回到国内默认视野")
+            return
+        }
+        if (BuildConfig.LAB_EDITION) {
+            val ctx = context?.applicationContext
+            if (ctx != null) {
+                val handled = runCatching {
+                    val cls = Class.forName("com.zcshou.gogogo.lab.LabMapCenter")
+                    val method = cls.getMethod(
+                        "resolveAutoCenter",
+                        Context::class.java,
+                        Double::class.javaPrimitiveType,
+                        Double::class.javaPrimitiveType,
+                        java.util.function.Consumer::class.java
+                    )
+                    val callback = java.util.function.Consumer<DoubleArray> { arr ->
+                        if (seq == centerRequestSeq && isAdded && view != null && ::baiduMap.isInitialized) {
+                            centerMap(arr[0], arr[1], zoom)
+                        }
+                    }
+                    method.invoke(null, ctx, lat, lng, callback)
+                }.getOrNull() as? Boolean ?: false
+                if (handled) return
+            }
+        }
+        centerMap(lat, lng, zoom)
     }
 
     private fun centerMap(lat: Double, lng: Double, zoom: Float) {
-        val bd = CoordTransformUtil.wgs84ToBd09(lat, lng)
+        val (safeLat, safeLng) = ChinaMapGuard.safeCenterOrFallback(lat, lng)
+        val bd = CoordTransformUtil.wgs84ToBd09(safeLat, safeLng)
         baiduMap.setMapStatus(
             MapStatusUpdateFactory.newLatLngZoom(BdLatLng(bd.lat, bd.lng), zoom)
         )

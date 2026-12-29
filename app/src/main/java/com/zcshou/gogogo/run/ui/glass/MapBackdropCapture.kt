@@ -46,9 +46,6 @@ object MapBackdropCapture {
     /** 预模糊帧倍率：0.1x，放大后等效 8~10px 屏幕模糊。 */
     private const val TINY_SCALE = 0.1f
 
-    /** 同帧判定窗口（ms）：两块面板在同一个 vsync 内绘制。 */
-    private const val FRAME_WINDOW_MS = 8L
-
     /**
      * 去蓝校正矩阵。
      * R/G 轻微提亮并去青，B 压到 0.86 抵消回读偏蓝，末尾 -2 防止暗部发紫。
@@ -90,7 +87,9 @@ object MapBackdropCapture {
         var tiny: Bitmap? = null
         var width = 0
         var height = 0
-        var stamp = Long.MIN_VALUE
+        var sampling: BackdropSampling? = null
+        var stamp = 0L
+        var drawingTime = 0L
     }
 
     /** 共享整帧（不属于任何面板，可安全复用与回收）。 */
@@ -111,7 +110,11 @@ object MapBackdropCapture {
      * 调用方必须确认是 `TextureMapView`。
      */
     /** 让 [glass] 从 [source]（必须是 `TextureMapView`）取背景，走本对象的共享捕获。 */
-    fun bind(glass: LiquidGlassView, source: View) {
+    fun bind(glass: LiquidGlassView, source: View, adaptive: Boolean = false) {
+        if (adaptive) {
+            val frame = sources.getOrPut(source) { SourceFrame() }
+            if (frame.sampling == null) frame.sampling = BackdropSampling()
+        }
         glass.setCustomBackdropCapture { rect -> capture(source, rect) }
     }
 
@@ -170,8 +173,8 @@ object MapBackdropCapture {
     }
 
     /**
-     * 取当前帧的整图采样。同一个 [FRAME_WINDOW_MS] 窗口内直接复用，
-     * 保证「同帧多面板只截一次地图」。
+     * 取当前帧的整图采样。以视图树绘制时间去重，慢设备上首块面板即使
+     * 耗时超过 8ms，同一帧的第二块面板也无需再次回读地图。
      */
     private fun frameOf(source: View): SourceFrame? {
         val w = (source.width * CAPTURE_SCALE).toInt()
@@ -180,9 +183,11 @@ object MapBackdropCapture {
         val record = sources.getOrPut(source) { SourceFrame() }
         val now = SystemClock.uptimeMillis()
         val cached = record.bitmap
-        if (cached != null && !cached.isRecycled && record.tiny?.isRecycled != true &&
+        val drawingTime = source.drawingTime
+        if (cached != null && !cached.isRecycled && record.tiny?.isRecycled == false &&
             record.width == w && record.height == h &&
-            now - record.stamp < FRAME_WINDOW_MS
+            ((drawingTime > 0 && drawingTime == record.drawingTime) ||
+                now - record.stamp < (record.sampling?.intervalMs ?: 8L))
         ) {
             return record
         }
@@ -201,8 +206,6 @@ object MapBackdropCapture {
             record.height = h
         }
         val target = record.bitmap ?: return null
-        record.stamp = now
-
         capturing = true
         try {
             val canvas = Canvas(target)
@@ -241,6 +244,9 @@ object MapBackdropCapture {
         } finally {
             capturing = false
         }
+        record.stamp = now
+        record.drawingTime = drawingTime
+        record.sampling?.record(SystemClock.uptimeMillis() - now)
         return record
     }
 
