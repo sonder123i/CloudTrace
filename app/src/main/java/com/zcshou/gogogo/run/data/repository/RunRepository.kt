@@ -1,6 +1,7 @@
 package com.zcshou.gogogo.run.data.repository
 
 import android.content.Context
+import com.zcshou.gogogo.run.data.db.RunPreset
 import com.zcshou.gogogo.run.data.db.GoRunDatabase
 import com.zcshou.gogogo.run.data.db.RunRecordEntity
 import com.zcshou.gogogo.run.data.db.RunRouteEntity
@@ -33,8 +34,26 @@ class RunRepository(context: Context) : RunRecordSink {
     suspend fun saveRoute(route: RunRouteEntity): Long =
         db.routeDao().insert(route).also { refreshWidget() }
 
+    suspend fun savePreset(id: Long, preset: RunPreset) = with(preset) {
+        check(db.routeDao().updatePreset(
+            id, targetKm, paceSecPerKm, laneDrift, cooldown, reverseDirection,
+            paceStrategy.name, randomStart
+        ) == 1)
+        refreshWidget()
+    }
+
     suspend fun updateRoute(route: RunRouteEntity) {
-        db.routeDao().update(route)
+        with(route) {
+            db.routeDao().updateGeometry(
+                id, name, buildMode, singleLapMeters, isClosedLoop, isClockwise,
+                denseWaypointsJson, anchorNodesJson, baseAltitudeMeters, elevationProfileJson
+            )
+        }
+        refreshWidget()
+    }
+
+    suspend fun renameRoute(id: Long, name: String) {
+        db.routeDao().rename(id, name)
         refreshWidget()
     }
 

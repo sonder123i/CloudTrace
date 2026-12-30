@@ -374,10 +374,15 @@ public class ServiceGo extends Service implements ILocationInjector {
     // ==================== ILocationInjector 桥梁实现（run 引擎专用） ====================
 
     @Override
+    public boolean getLastWriteSucceeded() { return lastEngineWriteSucceeded; }
+    private boolean lastEngineWriteSucceeded;
+
+    @Override
     public void injectLocation(double latitude, double longitude, double altitude,
                                float speedMps, float bearingDegrees, float accuracyMeters,
                                float verticalAccuracyMeters, float speedAccuracyMps,
                                float bearingAccuracyDegrees) {
+        lastEngineWriteSucceeded = false;
         if (mInjectionReleased) return;
         if (mInjectionSuspended && !tryResumeFromSuspension()) return;
         mCurLat = latitude;
@@ -393,6 +398,7 @@ public class ServiceGo extends Service implements ILocationInjector {
                     speedAccuracyMps, bearingAccuracyDegrees, mLastGpsFixTime, elapsedNanos);
             mLocManager.setTestProviderLocation(LocationManager.GPS_PROVIDER, gps);
             journal.written(Channel.GPS);
+            lastEngineWriteSucceeded = true;
             mLastGpsFixTime = gps.getTime();
 
             // 网络 provider 只给陈旧兜底（10s 一次），主力仍是 GPS；先用缓存标志+时间节流避免每拍 Binder IPC

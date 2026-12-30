@@ -136,6 +136,63 @@ class GoRunDatabaseMigrationTest {
         db.close()
     }
 
+    @Test
+    fun migrate5To6_keepsExistingPresetAndDefaultsToFixedStart() {
+        helper.createDatabase(DB_NAME, 5).use { db ->
+            db.execSQL("""
+                INSERT INTO run_routes (name, buildMode, singleLapMeters, isClosedLoop, isClockwise,
+                    denseWaypointsJson, anchorNodesJson, baseAltitudeMeters, lastTargetDistanceKm,
+                    lastTargetPaceSecPerKm, lastSmartJitterEnabled, createdAt, isPinned, tag)
+                VALUES ('A', 'ROAD_SNAP', 900, 1, 0, '[]', '[]', 42, 2.0, 280, 0, 1234, 1, 'park')
+            """)
+        }
+        helper.runMigrationsAndValidate(DB_NAME, 6, true, GoRunDatabase.MIGRATION_5_6).use { db ->
+            db.query("""
+                SELECT lastTargetDistanceKm, lastTargetPaceSecPerKm, lastSmartJitterEnabled,
+                    lastPaceStrategy, lastReverseDirection, lastCooldown, lastRandomStart, isPinned, tag
+                FROM run_routes WHERE name = 'A'
+            """).use { c ->
+                assertTrue(c.moveToFirst())
+                assertEquals(2f, c.getFloat(0), 0f)
+                assertEquals(280, c.getInt(1))
+                assertEquals(0, c.getInt(2))
+                assertEquals("STEADY", c.getString(3))
+                assertEquals(0, c.getInt(4))
+                assertEquals(1, c.getInt(5))
+                assertEquals(0, c.getInt(6))
+                assertEquals(1, c.getInt(7))
+                assertEquals("park", c.getString(8))
+            }
+        }
+    }
+
+    @Test
+    fun presetUpdate_onlyTouchesSelectedRouteAndPreservesMetadata() = kotlinx.coroutines.runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, GoRunDatabase::class.java).build()
+        try {
+            val dao = db.routeDao()
+            val route = RunRouteEntity(name = "A", buildMode = "ROAD_SNAP", singleLapMeters = 900.0,
+                denseWaypointsJson = "[]", anchorNodesJson = "[]")
+            val a = dao.insert(route)
+            val b = dao.insert(route.copy(name = "B"))
+            dao.setTag(a, "park")
+            assertEquals(1, dao.updatePreset(a, 2f, 280, false, false, true, "INTERVAL", true))
+            dao.updateGeometry(a, "A", "ROAD_SNAP", 800.0, true, false, "[]", "[]", 32.0, null)
+            dao.rename(a, "edited")
+            val saved = requireNotNull(dao.getById(a))
+            assertEquals("edited", saved.name)
+            assertEquals(800.0, saved.singleLapMeters, 0.0)
+            assertEquals("park", saved.tag)
+            assertEquals(RunPreset(2f, 280, false, false, true,
+                com.zcshou.gogogo.run.engine.PaceStrategy.INTERVAL, true), saved.preset())
+            assertEquals(route.preset(), requireNotNull(dao.getById(b)).preset())
+            assertEquals(0, dao.updatePreset(-1, 2f, 280, false, false, true, "INTERVAL", true))
+        } finally {
+            db.close()
+        }
+    }
+
     private companion object {
         const val DB_NAME = "go-run-migration-test.db"
     }

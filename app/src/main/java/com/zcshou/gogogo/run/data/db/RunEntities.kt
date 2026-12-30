@@ -35,7 +35,11 @@ data class RunRouteEntity(
      * 可选海拔剖面：GPX `<ele>` 或按微地形估算的真实海拔序列 JSON，
      * 如 `[50.2, 51.0, ...]`；旧路线为 null 时预览页回退到曲率/微地形估算
      */
-    val elevationProfileJson: String? = null
+    val elevationProfileJson: String? = null,
+    val lastPaceStrategy: String = "STEADY",
+    val lastReverseDirection: Boolean = false,
+    val lastCooldown: Boolean = true,
+    val lastRandomStart: Boolean = false
 )
 
 /**

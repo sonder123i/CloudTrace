@@ -29,6 +29,9 @@ import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
+import com.zcshou.gogogo.run.data.db.RunPreset
+import com.zcshou.gogogo.run.data.db.preset
 
 /**
  * 一键开跑参数微调弹窗：目标公里数 / 配速 / 变道 / 慢走收尾。
@@ -189,10 +192,16 @@ class QuickStartBottomSheet : BottomSheetDialogFragment() {
             view.findViewById<TextView>(R.id.strategy2) to PaceStrategy.INTERVAL
         )
 
-        fun renderStrategy() {
+        var randomStart = false
+        val modes = view.findViewById<View>(R.id.startModes)
+        val modeViews = listOf(
+            view.findViewById<TextView>(R.id.fixedStart) to false,
+            view.findViewById<TextView>(R.id.randomStart) to true
+        )
+        fun <T> render(choices: List<Pair<TextView, T>>, selected: T) {
             val ctx = context ?: return
-            strategyViews.forEach { (chip, candidate) ->
-                val on = candidate == strategy
+            choices.forEach { (chip, candidate) ->
+                val on = candidate == selected
                 chip.isSelected = on
                 chip.setTextColor(
                     ContextCompat.getColor(
@@ -206,17 +215,25 @@ class QuickStartBottomSheet : BottomSheetDialogFragment() {
             chip.setOnClickListener {
                 if (strategy == candidate) return@setOnClickListener
                 strategy = candidate
-                renderStrategy()
+                render(strategyViews, strategy)
                 tickHaptic()
                 refreshLabels()
             }
         }
-        renderStrategy()
+        render(strategyViews, strategy)
+
+        modeViews.forEach { (chip, candidate) ->
+            chip.setOnClickListener {
+                if (randomStart == candidate) return@setOnClickListener
+                randomStart = candidate
+                render(modeViews, randomStart)
+                tickHaptic()
+            }
+        }
 
         val listener = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (fromUser) {
-                    seekKm.tag = true
                     tickHaptic()
                 }
                 refreshLabels()
@@ -229,19 +246,35 @@ class QuickStartBottomSheet : BottomSheetDialogFragment() {
         seekPace.setOnSeekBarChangeListener(listener)
         refreshLabels()
 
-        // 回填该路线最近一次保存的公里数 / 配速 / 智能拟真设置，用户未拖动前自动生效
+        val start = view.findViewById<TextView>(R.id.btnStartRun)
+        val controls = listOf<View>(seekKm, seekPace, switchDrift, switchReverse, switchCooldown, start) +
+            strategyViews.map { it.first } + modeViews.map { it.first }
+        controls.forEach { it.isEnabled = false }
         viewLifecycleOwner.lifecycleScope.launch {
-            val saved = repository.getRoute(routeId) ?: return@launch
-            if (seekKm.tag == true) return@launch
-            seekKm.progress = ((saved.lastTargetDistanceKm - KM_MIN) / KM_STEP)
-                .toInt().coerceIn(0, KM_MAX_PROGRESS)
-            seekPace.progress = ((saved.lastTargetPaceSecPerKm - PACE_MIN) / PACE_STEP)
+            val saved = repository.getRoute(routeId)
+            if (saved == null) {
+                com.zcshou.gogogo.run.ui.glass.GlassFeedback.toast(requireContext(), "路线已删除")
+                dismissAllowingStateLoss()
+                return@launch
+            }
+            val preset = saved.preset()
+            seekKm.progress = ((preset.targetKm - KM_MIN) / KM_STEP)
+                .roundToInt().coerceIn(0, KM_MAX_PROGRESS)
+            seekPace.progress = ((preset.paceSecPerKm - PACE_MIN) / PACE_STEP)
                 .coerceIn(0, PACE_MAX_PROGRESS)
-            switchDrift.isChecked = saved.lastSmartJitterEnabled
+            switchDrift.isChecked = preset.laneDrift
+            switchReverse.isChecked = preset.reverseDirection
+            switchCooldown.isChecked = preset.cooldown
+            strategy = preset.paceStrategy
+            randomStart = preset.randomStart
+            modes.visibility = if (saved.isClosedLoop) View.VISIBLE else View.GONE
+            render(strategyViews, strategy)
+            render(modeViews, randomStart)
             refreshLabels()
+            controls.forEach { it.isEnabled = true }
         }
 
-        view.findViewById<TextView>(R.id.btnStartRun).setOnClickListener {
+        start.setOnClickListener {
             val host = activity as? RunHost
             if (host == null) {
                 com.zcshou.gogogo.run.ui.glass.GlassFeedback.toast(
@@ -250,12 +283,11 @@ class QuickStartBottomSheet : BottomSheetDialogFragment() {
                 )
                 return@setOnClickListener
             }
-            val targetKm = km()
-            val targetPace = pace()
-            val drift = switchDrift.isChecked
-            val reverse = switchReverse.isChecked
-            val cooldown = switchCooldown.isChecked
-            val chosenStrategy = strategy
+            controls.forEach { it.isEnabled = false }
+            val chosen = RunPreset(
+                km(), pace(), switchDrift.isChecked, switchCooldown.isChecked,
+                switchReverse.isChecked, strategy, randomStart
+            )
             viewLifecycleOwner.lifecycleScope.launch {
                 val route = repository.getRoute(routeId)
                 if (route == null) {
@@ -263,9 +295,10 @@ class QuickStartBottomSheet : BottomSheetDialogFragment() {
                         requireContext(),
                         "路线已删除"
                     )
+                    dismissAllowingStateLoss()
                     return@launch
                 }
-                host.startRun(route, targetKm, targetPace, drift, cooldown, reverse, chosenStrategy)
+                host.startRun(route, chosen, remember = true)
                 dismissAllowingStateLoss()
             }
         }

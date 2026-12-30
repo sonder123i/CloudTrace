@@ -1,5 +1,7 @@
 package com.zcshou.gogogo.run.ui.home
 
+import com.zcshou.gogogo.run.data.db.preset
+
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -41,7 +43,7 @@ import com.zcshou.gogogo.run.data.db.RunRouteEntity
 import com.zcshou.gogogo.run.data.repository.RunRepository
 import com.zcshou.gogogo.run.diagnostics.CrashJournal
 import com.zcshou.gogogo.run.engine.FreeRoamController
-import com.zcshou.gogogo.run.engine.PaceStrategy
+import com.zcshou.gogogo.run.data.db.RunPreset
 import com.zcshou.gogogo.run.engine.RunPhase
 import com.zcshou.gogogo.run.engine.RunRuntimeState
 import com.zcshou.gogogo.run.engine.TrackMathUtils
@@ -780,16 +782,20 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
 
     override fun startRun(
         route: RunRouteEntity,
-        targetKm: Float,
-        paceSecPerKm: Int,
-        laneDrift: Boolean,
-        cooldown: Boolean,
-        reverseDirection: Boolean,
-        paceStrategy: PaceStrategy
-    ) {
+        preset: RunPreset,
+        remember: Boolean
+    ) = launchWhenReady {
+        RunSessionService.startIntent(
+            this, route.id, preset,
+            linkedPkg = com.zcshou.gogogo.run.data.prefs.RunPrefs.targetApp(this),
+            remember = remember
+        )
+    }
+
+    private fun launchWhenReady(createIntent: () -> Intent) {
         if (!SetupGuard.isReady(this)) {
             openSetupWizard {
-                startRun(route, targetKm, paceSecPerKm, laneDrift, cooldown, reverseDirection, paceStrategy)
+                launchWhenReady(createIntent)
             }
             return
         }
@@ -797,7 +803,7 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
         // 否则 RunSessionService.startForeground 会抛 SecurityException
         if (!EnvGuardManager.hasRuntimeLocation(this)) {
             pendingRunStart = {
-                startRun(route, targetKm, paceSecPerKm, laneDrift, cooldown, reverseDirection, paceStrategy)
+                launchWhenReady(createIntent)
             }
             runLocationPermissionLauncher.launch(
                 arrayOf(
@@ -810,27 +816,7 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
         val launch: () -> Unit = {
             ensureNotificationAndRecognitionPermissions()
             RoamService.stop(this)
-            ContextCompat.startForegroundService(
-                this,
-                RunSessionService.startIntent(
-                    this, route.id, targetKm, paceSecPerKm, laneDrift, cooldown,
-                    linkedPkg = com.zcshou.gogogo.run.data.prefs.RunPrefs.targetApp(this),
-                    reverseDirection = reverseDirection,
-                    paceStrategy = paceStrategy.name
-                )
-            )
-            // 记忆本次参数，支撑下次 1 步直达
-            lifecycleScope.launch {
-                runCatching {
-                    repository.updateRoute(
-                        route.copy(
-                            lastTargetDistanceKm = targetKm,
-                            lastTargetPaceSecPerKm = paceSecPerKm,
-                            lastSmartJitterEnabled = laneDrift
-                        )
-                    )
-                }
-            }
+            ContextCompat.startForegroundService(this, createIntent())
             toast("已发车")
             Unit
         }
@@ -1098,13 +1084,7 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
         intent.removeExtra(com.zcshou.gogogo.run.guard.RunShortcutManager.EXTRA_SHORTCUT_ROUTE_ID)
         lifecycleScope.launch {
             val route = repository.getRoute(routeId) ?: return@launch
-            startRun(
-                route,
-                route.lastTargetDistanceKm,
-                route.lastTargetPaceSecPerKm,
-                route.lastSmartJitterEnabled,
-                true
-            )
+            startRun(route, route.preset())
         }
     }
 
@@ -1121,13 +1101,7 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
                     toast("请先创建一条跑圈路线")
                     return@launch
                 }
-                startRun(
-                    route,
-                    route.lastTargetDistanceKm,
-                    route.lastTargetPaceSecPerKm,
-                    route.lastSmartJitterEnabled,
-                    true
-                )
+                startRun(route, route.preset())
             }
         }
     }
@@ -1157,7 +1131,12 @@ class RunHomeActivity : AppCompatActivity(), RunHost {
                 )
                 toast("已发车，正在拉起关联 App")
             } else {
-                startRun(route, km, pace, true, true)
+                launchWhenReady {
+                    RunSessionService.startIntent(
+                        this@RunHomeActivity, route.id, km, pace, true, true,
+                        linkedPkg = com.zcshou.gogogo.run.data.prefs.RunPrefs.targetApp(this@RunHomeActivity)
+                    )
+                }
             }
         }
     }

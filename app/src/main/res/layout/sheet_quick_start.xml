@@ -14,7 +14,9 @@
     app:refractionHeight="8dp"
     app:sensorHighlight="true">
 
-    <!-- LiquidGlassView 是 FrameLayout：内容必须自己竖向排布 -->
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -132,6 +134,36 @@
         android:textColor="@color/pf_text_secondary"
         android:textSize="11sp" />
 
+    <LinearLayout
+        android:id="@+id/startModes"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/fixedStart"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_day_capsule"
+            android:gravity="center"
+            android:text="固定起点"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/randomStart"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_day_capsule"
+            android:gravity="center"
+            android:text="随机起点"
+            android:textSize="12sp" />
+
+    </LinearLayout>
+
     <Switch
         android:id="@+id/switchDrift"
         android:layout_width="match_parent"
@@ -167,7 +199,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="提示：免 Root 无法篡改硬件计步传感器，请随身携带手机走动或使用摇步器以同步步频。"
+        android:text="开始跑圈后自动记住本路线设置。\n提示：免 Root 无法篡改硬件计步传感器，请随身携带手机走动或使用摇步器以同步步频。"
         android:textColor="@color/pf_text_secondary"
         android:textSize="11sp" />
 
@@ -183,4 +215,5 @@
         app:iconGravity="textStart"
         app:iconPadding="8dp" />
     </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 </com.example.liquidglass.LiquidGlassView>

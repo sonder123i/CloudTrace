@@ -148,6 +148,7 @@ class RunCruiseEngine(
     private var lapLength = 0.0
 
     private var progressMeters = 0.0
+    private var firstWrite: (() -> Unit)? = null
     private var totalMeters = 0.0
     // 以下字段全部只在引擎单线程上读写（见 engineDispatcher 注释），
     // 主线程一律经 onEngineThread 投递，不再需要 @Volatile
@@ -244,7 +245,10 @@ class RunCruiseEngine(
         enableCooldownWalk: Boolean = true,
         resumeFrom: RunSnapshot? = null,
         reverseDirection: Boolean = false,
-        paceStrategy: PaceStrategy = PaceStrategy.STEADY
+        paceStrategy: PaceStrategy = PaceStrategy.STEADY,
+        randomStart: Boolean = randomStartSlice,
+        onAccepted: (() -> Unit)? = null,
+        onFirstWrite: (() -> Unit)? = null
     ) {
         if (active) return
         val dense = densePoints
@@ -258,7 +262,13 @@ class RunCruiseEngine(
         isClosedLoopTrack = route.isClosedLoop
         pingPongForward = true
         // 编辑器已按所选方向保存轨迹，只有本次临时反向才需要倒序。
-        val oriented = if (reverseDirection) dense.reversed() else dense
+        // 近似闭环的末点可能不等于首点。固定反向时从原首点沿闭合边返回。
+        val oriented = when {
+            !reverseDirection -> dense
+            isClosedLoopTrack && !randomStart && dense.last() != dense.first() ->
+                listOf(dense.first()) + dense.asReversed()
+            else -> dense.reversed()
+        }
         points = TrackMathUtils.smooth3(oriented)
         cumulative = TrackMathUtils.cumulativeDistances(points)
         lapLength = cumulative.last()
@@ -300,7 +310,7 @@ class RunCruiseEngine(
         lastTerrainAltitude = Double.NaN
         elevationGainMeters = 0.0
         // 闭环路线才随机切片起跑点；开放折返路线始终从起点出发
-        val startSlice = if (isClosedLoopTrack && randomStartSlice && resumeFrom == null && lapLength > 0) {
+        val startSlice = if (isClosedLoopTrack && randomStart && resumeFrom == null && lapLength > 0) {
             random.nextDouble(0.0, lapLength)
         } else {
             0.0
@@ -336,6 +346,7 @@ class RunCruiseEngine(
         settleCenter = null
         settlePos = null
 
+        firstWrite = onFirstWrite
         active = true
         injector.setEngineDriven(true)
         _state.value = RunRuntimeState(
@@ -344,7 +355,7 @@ class RunCruiseEngine(
             currentLapIndex = lapIndex,
             position = positionAt(progressMeters)
         )
-        launchLoop()
+        launchLoop(onAccepted)
     }
 
     fun pause() = onEngineThread {
@@ -475,14 +486,17 @@ class RunCruiseEngine(
         scope.launch { block() }
     }
 
-    private fun launchLoop() {
-        job = scope.launch {
+    private fun launchLoop(onAccepted: (() -> Unit)?) {
+        scope.launch {
+            // 在同一调度线程登记本轮任务，避免快速结束时调用方尚未拿到 Job。
+            job = coroutineContext[Job]
             startedAtElapsedMs = env.elapsedRealtimeMs()
             startedAtWallMs = env.wallTimeMs()
             if (!env.isMockLocationAllowed()) {
                 finish("未授权模拟位置，请在开发者选项中选中本应用", success = false)
                 return@launch
             }
+            onAccepted?.invoke()
             if (settleMillis > 0L) {
                 // 5 秒起跑预热锚定：原地 1.5m 微漂移，不计里程，倒计时提示切入目标 App
                 settleCenter = positionAt(progressMeters)
@@ -502,6 +516,7 @@ class RunCruiseEngine(
                 val dt = ((nowNanos - lastNanos) / 1_000_000_000.0).coerceIn(0.05, 2.0)
                 lastNanos = nowNanos
                 tick(dt)
+                if (!isActive) break
                 publish()
                 maybeSnapshot()
             }
@@ -841,6 +856,11 @@ class RunCruiseEngine(
             random.nextDouble(SPEED_ACC_MIN.toDouble(), SPEED_ACC_MAX.toDouble()).toFloat(),
             random.nextDouble(BEARING_ACC_MIN.toDouble(), BEARING_ACC_MAX.toDouble()).toFloat()
         )
+        if (firstWrite != null && injector.lastWriteSucceeded) {
+            val notify = firstWrite
+            firstWrite = null
+            notify?.invoke()
+        }
     }
 
     /** Box–Muller：kotlin.random.Random 没有 nextGaussian */
@@ -906,7 +926,10 @@ class RunCruiseEngine(
 
     private fun finish(message: String, success: Boolean) {
         if (!active) return
-        active = false
+        // 仅重置 active 无法中断 delay；旧循环醒来时可能已开始下一轮。
+        job?.cancel()
+        job = null
+        firstWrite = null
         injector.releaseInjection()
         if (success) env.vibrate()
         val elapsed = if (startedAtElapsedMs == 0L) 0L
@@ -915,7 +938,7 @@ class RunCruiseEngine(
         // 先记收尾前所处的阶段：尾段 split 的 phase 应是收尾时的真实阶段
         // （如 COOLDOWN_WALK），而不是置成 FINISHED 之后再取值
         val phaseBeforeFinish = _state.value.phase.name
-        _state.value = _state.value.copy(
+        val finished = _state.value.copy(
             phase = RunPhase.FINISHED,
             speedMps = 0.0,
             elapsedSec = elapsed,
@@ -949,6 +972,9 @@ class RunCruiseEngine(
                 }
             }
         }
+        // 完成记录取值后才允许复用引擎，避免新任务重置上次的里程和分段。
+        active = false
+        _state.value = finished
     }
 
 }

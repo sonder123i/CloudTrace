@@ -5,6 +5,9 @@ package com.zcshou.gogogo.run.bridge
  * 所有经纬度一律为 WGS-84。
  */
 interface ILocationInjector {
+    /** 引擎线程在同步调用返回后读取。未吞掉写入异常的实现默认成功。 */
+    val lastWriteSucceeded: Boolean get() = true
+
 
     /**
      * 立即向 GPS_PROVIDER 与 NETWORK_PROVIDER（若设备支持）双通道注入一帧坐标，

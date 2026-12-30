@@ -1,6 +1,10 @@
 package com.zcshou.gogogo.run.service
 
 import android.app.Notification
+import android.widget.Toast
+import com.zcshou.gogogo.run.data.db.RunPreset
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -90,6 +94,21 @@ class RunSessionService : Service() {
                 putExtra(EXTRA_TARGET_METERS, targetMeters)
             }
 
+        private const val EXTRA_RANDOM_START = "random_start"
+        private const val EXTRA_REMEMBER = "remember_preset"
+
+        // 定时任务使用原来的重载，不读取或写入手动预设。
+        fun startIntent(
+            context: Context, routeId: Long, preset: RunPreset, linkedPkg: String?,
+            remember: Boolean = false
+        ): Intent = startIntent(
+            context, routeId, preset.targetKm, preset.paceSecPerKm, preset.laneDrift,
+            preset.cooldown, linkedPkg, preset.reverseDirection, paceStrategy = preset.paceStrategy.name
+        ).apply {
+            putExtra(EXTRA_RANDOM_START, preset.randomStart)
+            putExtra(EXTRA_REMEMBER, remember)
+        }
+
         fun startIntent(
             context: Context,
             routeId: Long,
@@ -137,7 +156,10 @@ class RunSessionService : Service() {
         val reverseDirection: Boolean,
         val distanceJitterMeters: Int,
         val autoIsolateWifi: Boolean,
-        val paceStrategy: String
+        val paceStrategy: String,
+        val randomStart: Boolean,
+        val manual: Boolean,
+        val remember: Boolean
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -313,6 +335,10 @@ class RunSessionService : Service() {
             ACTION_START -> {
                 val routeId = intent.getLongExtra(EXTRA_ROUTE_ID, 0L)
                 if (routeId > 0) {
+                    // 从收到请求到收尾始终只允许一个任务，包括异步读库和等待绑定的窗口。
+                    if (pendingStart != null) {
+                        return START_NOT_STICKY
+                    }
                     pendingStopJob?.cancel()
                     pendingStopJob = null
                     finishHandled = false
@@ -320,9 +346,6 @@ class RunSessionService : Service() {
                     // 震动是「每次跑」语义，不重置会让第二跑静默缺失这两个反馈
                     linkedAppLaunched = false
                     halfHapticDone = false
-                    if (engine?.state?.value?.phase == RunPhase.FINISHED) {
-                        runStarted = false
-                    }
                     pendingStart = StartConfig(
                         routeId = routeId,
                         targetKm = intent.getFloatExtra(EXTRA_KM, 3.0f),
@@ -334,7 +357,10 @@ class RunSessionService : Service() {
                         distanceJitterMeters = intent.getIntExtra(EXTRA_DISTANCE_JITTER, 150).coerceIn(0, 500),
                         autoIsolateWifi = intent.getBooleanExtra(EXTRA_AUTO_WIFI, true),
                         paceStrategy = intent.getStringExtra(EXTRA_PACE_STRATEGY)
-                            ?: PaceStrategy.STEADY.name
+                            ?: PaceStrategy.STEADY.name,
+                        randomStart = intent.getBooleanExtra(EXTRA_RANDOM_START, true),
+                        manual = intent.hasExtra(EXTRA_RANDOM_START),
+                        remember = intent.getBooleanExtra(EXTRA_REMEMBER, false)
                     )
                     // 立即将会话标记为活跃，再停 RoamService，确保 FreeRoamController.release() 不会误删 Provider
                     if (!RunSessionHolder.sessionActive) {
@@ -459,7 +485,14 @@ class RunSessionService : Service() {
             val densePoints = withContext(Dispatchers.Default) {
                 com.zcshou.gogogo.run.engine.TrackJsonCodec.decode(route.denseWaypointsJson)
             }
-            launchLinkedTargetApp()
+            if (!config.manual) launchLinkedTargetApp()
+            val firstFix = if (config.manual && config.linkedPkg != null) CompletableDeferred<Unit>() else null
+            val remember: (() -> Unit)? = if (config.manual && config.remember) {
+                {
+                    scope.launch { saveAcceptedPreset(config, route.isClosedLoop) }
+                    Unit
+                }
+            } else null
             stepGuard?.start()
             cruise.startWithPoints(
                 route = route,
@@ -470,8 +503,38 @@ class RunSessionService : Service() {
                 enableLaneDrift = config.drift,
                 enableCooldownWalk = config.cooldown,
                 reverseDirection = config.reverseDirection,
-                paceStrategy = PaceStrategy.fromName(config.paceStrategy)
+                paceStrategy = PaceStrategy.fromName(config.paceStrategy),
+                randomStart = config.randomStart,
+                onAccepted = remember,
+                onFirstWrite = firstFix?.let { signal ->
+                    { signal.complete(Unit) }
+                }
             )
+            if (firstFix == null) return@launch
+            // 只接受本次引擎的首帧，避免结束后或快速重开时拉起旧任务关联的应用。
+            val ready = withTimeoutOrNull(10_000L) { firstFix.await() }
+            if (pendingStart !== config || engine !== cruise || cruise.state.value.phase == RunPhase.FINISHED) {
+                return@launch
+            }
+            if (ready == null) {
+                Toast.makeText(this@RunSessionService, "定位尚未就绪，请检查定位后手动打开关联应用", Toast.LENGTH_LONG).show()
+                return@launch
+            }
+            launchLinkedTargetApp()
+        }
+    }
+
+    private suspend fun saveAcceptedPreset(config: StartConfig, closed: Boolean) {
+        try {
+            repository.savePreset(config.routeId, RunPreset(
+                config.targetKm, config.pace, config.drift, config.cooldown,
+                config.reverseDirection, PaceStrategy.fromName(config.paceStrategy),
+                closed && config.randomStart
+            ))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Toast.makeText(this, "本次预设保存失败", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -492,6 +555,8 @@ class RunSessionService : Service() {
     private fun onRunFinished() {
         if (finishHandled) return
         finishHandled = true
+        pendingStart = null
+        runStarted = false
         stepGuard?.stop()
         releaseWakeLock()
         pendingStopJob?.cancel()

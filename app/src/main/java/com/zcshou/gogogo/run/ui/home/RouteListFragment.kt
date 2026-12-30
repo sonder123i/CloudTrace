@@ -1,5 +1,7 @@
 package com.zcshou.gogogo.run.ui.home
 
+import com.zcshou.gogogo.run.data.db.preset
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -879,7 +881,7 @@ class RouteListFragment : Fragment() {
                 val name = input.text.toString().trim()
                 if (name.isEmpty()) return@setPositiveButton
                 viewLifecycleOwner.lifecycleScope.launch {
-                    repository.updateRoute(route.copy(name = name))
+                    repository.renameRoute(route.id, name)
                 }
             }
             .setNegativeButton("取消", null)
@@ -1214,16 +1216,8 @@ class RouteListFragment : Fragment() {
         )
     }
 
-    /** 1 步直达：用路线记忆参数直接发车，并回写为最近一次参数 */
     private fun quickStart(route: RunRouteEntity) {
-        val host = activity as? RunHost ?: return
-        host.startRun(
-            route = route,
-            targetKm = route.lastTargetDistanceKm,
-            paceSecPerKm = route.lastTargetPaceSecPerKm,
-            laneDrift = route.lastSmartJitterEnabled,
-            cooldown = true
-        )
+        (activity as? RunHost)?.startRun(route, route.preset())
     }
 
     private fun showScheduleDialog(route: RunRouteEntity, schedule: RunScheduleEntity?) {

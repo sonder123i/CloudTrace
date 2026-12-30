@@ -40,7 +40,8 @@ class RunCruiseEngineTest {
         override fun nanoTime(): Long = clock.nanos
     }
 
-    private class RecordingInjector : ILocationInjector {
+    private class RecordingInjector(private val failures: Int = 0) : ILocationInjector {
+        override val lastWriteSucceeded: Boolean get() = frames.size > failures
         data class Frame(
             val lat: Double,
             val lng: Double,
@@ -103,6 +104,86 @@ class RunCruiseEngineTest {
     ): RunRuntimeState = withTimeout(timeoutMs) {
         while (engine.state.value.phase != phase) delay(5)
         engine.state.value
+    }
+
+    @Test
+    fun startModeIsPerRunAndFixedReverseKeepsLoopAnchor() = runBlocking {
+        val points = densePoints().dropLast(3)
+        val engine = RunCruiseEngine(FakeEnv(FakeClock()), RecordingInjector(),
+            random = Random(17), tickMillis = 500, randomStartSlice = true)
+        suspend fun start(closed: Boolean, reverse: Boolean, random: Boolean): TrackMathUtils.LatLng {
+            engine.startWithPoints(route().copy(isClosedLoop = closed), points, 2f, 280,
+                reverseDirection = reverse, randomStart = random)
+            val position = requireNotNull(engine.state.value.position)
+            engine.abort()
+            awaitPhase(engine, RunPhase.FINISHED)
+            return position
+        }
+        try {
+            assertTrue(TrackMathUtils.distanceMeters(points.first(), start(true, false, true)) > 1)
+            assertEquals(points.first(), start(true, false, false))
+            assertEquals(points.first(), start(true, true, false))
+            assertEquals(points.first(), start(false, false, true))
+            assertEquals(points.last(), start(false, true, true))
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun abortDuringDelayStopsAllOldFramesBeforeRestart() = runBlocking {
+        val injector = RecordingInjector()
+        val engine = RunCruiseEngine(FakeEnv(FakeClock()), injector, tickMillis = 60)
+        try {
+            val points = densePoints()
+            repeat(3) { pass ->
+                engine.startWithPoints(route(), points, 2f, 280,
+                    reverseDirection = pass == 1, randomStart = false)
+                awaitPhase(engine, RunPhase.PRE_START_SETTLE)
+                engine.abort()
+                awaitPhase(engine, RunPhase.FINISHED)
+                val count = injector.frames.size
+                delay(150)
+                assertEquals("结束后旧任务仍在写入", count, injector.frames.size)
+            }
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun deniedOrInvalidStartCannotSavePreset() = runBlocking {
+        val env = FakeEnv(FakeClock()).apply { mockAllowed = false }
+        val engine = RunCruiseEngine(env, RecordingInjector())
+        val accepted = java.util.concurrent.atomic.AtomicInteger()
+        try {
+            engine.startWithPoints(route(), emptyList(), 2f, 280, onAccepted = { accepted.incrementAndGet() })
+            assertEquals(RunPhase.FINISHED, engine.state.value.phase)
+            engine.startWithPoints(route(), densePoints(), 2f, 280, onAccepted = { accepted.incrementAndGet() })
+            awaitPhase(engine, RunPhase.FINISHED)
+            assertEquals(0, accepted.get())
+        } finally {
+            engine.release()
+        }
+    }
+
+    @Test
+    fun firstWriteSkipsFailedFramesAndOnlySignalsOnce() = runBlocking {
+        val injector = RecordingInjector(failures = 2)
+        val engine = RunCruiseEngine(FakeEnv(FakeClock()), injector, tickMillis = 10)
+        val signals = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        try {
+            val points = densePoints()
+            engine.startWithPoints(route(), points, 2f, 280, randomStart = false,
+                onFirstWrite = { signals.add(injector.frames.size) })
+            withTimeout(3000) { while (injector.frames.size < 6) delay(10) }
+            assertEquals(listOf(3), signals.toList())
+            val frame = injector.frames[2]
+            assertTrue(TrackMathUtils.distanceMeters(points.first(),
+                TrackMathUtils.LatLng(frame.lat, frame.lng)) <= 1.51)
+        } finally {
+            engine.release()
+        }
     }
 
     @Test

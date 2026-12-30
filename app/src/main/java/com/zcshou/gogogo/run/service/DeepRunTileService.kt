@@ -1,5 +1,7 @@
 package com.zcshou.gogogo.run.service
 
+import com.zcshou.gogogo.run.data.db.preset
+
 import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.drawable.Icon
@@ -66,10 +68,7 @@ class DeepRunTileService : TileService() {
                     RunSessionService.startIntent(
                         this@DeepRunTileService,
                         route.id,
-                        route.lastTargetDistanceKm,
-                        route.lastTargetPaceSecPerKm,
-                        route.lastSmartJitterEnabled,
-                        true,
+                        route.preset(),
                         linkedPkg = RunPrefs.targetApp(this@DeepRunTileService)
                     )
                 )

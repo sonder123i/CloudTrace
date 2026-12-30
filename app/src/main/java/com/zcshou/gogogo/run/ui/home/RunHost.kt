@@ -1,7 +1,7 @@
 package com.zcshou.gogogo.run.ui.home
 
 import com.zcshou.gogogo.run.data.db.RunRouteEntity
-import com.zcshou.gogogo.run.engine.PaceStrategy
+import com.zcshou.gogogo.run.data.db.RunPreset
 import com.zcshou.gogogo.run.engine.RunRuntimeState
 
 /**
@@ -10,12 +10,8 @@ import com.zcshou.gogogo.run.engine.RunRuntimeState
 interface RunHost {
     fun startRun(
         route: RunRouteEntity,
-        targetKm: Float,
-        paceSecPerKm: Int,
-        laneDrift: Boolean,
-        cooldown: Boolean,
-        reverseDirection: Boolean = false,
-        paceStrategy: PaceStrategy = PaceStrategy.STEADY
+        preset: RunPreset,
+        remember: Boolean = false
     )
 
     fun pauseResume()

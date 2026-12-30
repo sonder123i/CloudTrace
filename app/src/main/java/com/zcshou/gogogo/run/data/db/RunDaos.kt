@@ -25,11 +25,34 @@ interface RunRouteDao {
     @Query("UPDATE run_routes SET tag = :tag WHERE id = :id")
     suspend fun setTag(id: Long, tag: String)
 
+    @Query("""
+        UPDATE run_routes SET lastTargetDistanceKm = :km, lastTargetPaceSecPerKm = :pace,
+            lastSmartJitterEnabled = :drift, lastCooldown = :cooldown,
+            lastReverseDirection = :reverse, lastPaceStrategy = :strategy,
+            lastRandomStart = :randomStart WHERE id = :id
+    """)
+    suspend fun updatePreset(
+        id: Long, km: Float, pace: Int, drift: Boolean, cooldown: Boolean,
+        reverse: Boolean, strategy: String, randomStart: Boolean
+    ): Int
+
     @Insert
     suspend fun insert(route: RunRouteEntity): Long
 
-    @Update
-    suspend fun update(route: RunRouteEntity)
+    @Query("UPDATE run_routes SET name = :name WHERE id = :id")
+    suspend fun rename(id: Long, name: String)
+
+    // 编辑器持有的路线可能早于最近一次开跑，不回写预设或置顶、标签。
+    @Query("""
+        UPDATE run_routes SET name = :name, buildMode = :mode, singleLapMeters = :meters,
+            isClosedLoop = :closed, isClockwise = :clockwise, denseWaypointsJson = :points,
+            anchorNodesJson = :anchors, baseAltitudeMeters = :altitude,
+            elevationProfileJson = :elevation WHERE id = :id
+    """)
+    suspend fun updateGeometry(
+        id: Long, name: String, mode: String, meters: Double, closed: Boolean, clockwise: Boolean,
+        points: String, anchors: String, altitude: Double, elevation: String?
+    )
 
     @Delete
     suspend fun delete(route: RunRouteEntity)
